@@ -155,11 +155,22 @@ export const getLedgerColumns = (handleEdit, handleDelete, employee, navigate, i
     ];
 
     if (!isReadOnly) {
+        const isDevMode = import.meta.env.DEV;
         cols.push({
             name: 'Actions',
             width: '150px',
             cell: (row) => {
                 const src = row.source || 'ledger';
+                const devDeleteBtn = isDevMode && canDelete ? (
+                    <button
+                        type="button"
+                        className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                        title="Delete Entry (Development Only)"
+                        onClick={() => handleDelete(row._id)}
+                    >
+                        <Trash2 size={14} />
+                    </button>
+                ) : null;
 
                 // ─── 1. MANUAL ENTRY → full edit + delete ───────────────────────
                 if (MANUAL_SOURCES.has(src)) {
@@ -208,6 +219,7 @@ export const getLedgerColumns = (handleEdit, handleDelete, employee, navigate, i
                                 <Lock size={10} className="text-violet-600 shrink-0" />
                                 Payroll
                             </span>
+                            {devDeleteBtn}
                         </div>
                     );
                 }
@@ -229,6 +241,7 @@ export const getLedgerColumns = (handleEdit, handleDelete, employee, navigate, i
                                 <CreditCard size={10} className="text-sky-600 shrink-0" />
                                 Advance
                             </span>
+                            {devDeleteBtn}
                         </div>
                     );
                 }
@@ -245,6 +258,7 @@ export const getLedgerColumns = (handleEdit, handleDelete, employee, navigate, i
                                 <FileText size={10} className="text-amber-600 shrink-0" />
                                 Voucher
                             </span>
+                            {devDeleteBtn}
                         </div>
                     );
                 }
@@ -269,6 +283,7 @@ export const getLedgerColumns = (handleEdit, handleDelete, employee, navigate, i
                                 <Lock size={10} className="text-teal-600 shrink-0" />
                                 {label}
                             </span>
+                            {devDeleteBtn}
                         </div>
                     );
                 }
@@ -283,6 +298,7 @@ export const getLedgerColumns = (handleEdit, handleDelete, employee, navigate, i
                             <Lock size={10} className="text-slate-400 shrink-0" />
                             System
                         </span>
+                        {devDeleteBtn}
                     </div>
                 );
             },

@@ -965,7 +965,7 @@ export default function PlotBookingEditPage() {
                 <h3 className="text-base font-bold text-slate-800">Choose Plot & Project</h3>
                 {selectedPlot && (
                   <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
-                    Selected: Plot #{selectedPlot.plotNumber} ({selectedPlot.plotSize} Sq.Ft.) {selectedPlot.projectName ? `| ${selectedPlot.projectName}` : ''}
+                    Selected: {selectedPlot.plotNumber} ({selectedPlot.plotSize} Sq.Ft.) {selectedPlot.projectName ? `| ${selectedPlot.projectName}` : ''}
                   </span>
                 )}
               </div>

@@ -1295,11 +1295,19 @@ class PlotProductService {
       booking.monthlyEmi = emiAmtPerInst;
 
       if (isFullPayment) {
+        const curYear = bDate.getFullYear();
+        const curMonth = bDate.getMonth();
+        const startYr = curMonth >= 3 ? curYear : curYear - 1;
+        const endYr = startYr + 1;
+        const fyStr = `${String(startYr).slice(-2)}${String(endYr).slice(-2)}`;
+        const seq = await Counter.getNextSequence(`PLOT_PRD_RECEIPT_${fyStr}`, null, 3);
+        const fullPayReceiptNumber = `PRD-RCP-${fyStr}-${seq}`;
+
         booking.totalPaid = dp;
         booking.remainingAmount = 0;
         booking.installments = [];
         booking.collections = [{
-          receiptNumber: `DP-${booking.bookingNumber}`,
+          receiptNumber: fullPayReceiptNumber,
           amountPaid: dp,
           principalPaid: dp,
           lateFinePaid: 0,

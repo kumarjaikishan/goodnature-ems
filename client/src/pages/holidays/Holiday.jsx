@@ -8,8 +8,8 @@ import {
   FileSpreadsheet,
   Upload,
   FileText,
-  PlusCircle,
-  Calendar as CalendarIcon,
+  Plus,
+  CalendarDays,
   Edit2,
   RefreshCw,
   ChevronDown,
@@ -547,7 +547,7 @@ const HolidayForm = () => {
   }, [holidays]);
 
   return (
-    <div className="max-w-7xl mx-auto space-y-4">
+    <div className="p-3 md:p-4 max-w-7xl mx-auto space-y-4">
       {/* Top Filter and Action Bar */}
       <div className="flex flex-wrap justify-between items-end gap-3 w-full bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
         {/* Filters */}
@@ -633,19 +633,11 @@ const HolidayForm = () => {
 
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto mt-2 md:mt-0">
-          <Button
-            icon={<CalendarIcon size={15} />}
-            variant="outline"
-            size="sm"
-            onClick={() => setholidaymodal(true)}
-          >
-            Calendar
-          </Button>
 
           {/* Export Dropdown */}
           <div className="relative" ref={exportRef}>
             <Button
-              icon={<FileSpreadsheet size={15} className="text-emerald-600" />}
+              startIcon={<FileSpreadsheet size={15} className="text-emerald-600" />}
               variant="outline"
               size="sm"
               onClick={() => setExportMenuOpen((prev) => !prev)}
@@ -677,7 +669,7 @@ const HolidayForm = () => {
           {canCreate && (
             <div className="relative" ref={importRef}>
               <Button
-                icon={<Upload size={15} />}
+                startIcon={<Upload size={15} className="text-teal-600" />}
                 variant="outline"
                 size="sm"
                 onClick={() => setImportMenuOpen((prev) => !prev)}
@@ -714,10 +706,18 @@ const HolidayForm = () => {
             style={{ display: 'none' }}
             onChange={handleFileSelect}
           />
+          <Button
+            startIcon={<CalendarDays size={15} className="text-teal-700" />}
+            variant="outline"
+            size="sm"
+            onClick={() => setholidaymodal(true)}
+          >
+            Calendar
+          </Button>
 
           {canCreate && (
             <Button
-              icon={<PlusCircle size={15} />}
+              startIcon={<Plus size={15} />}
               variant="primary"
               size="sm"
               onClick={() => {
@@ -770,22 +770,22 @@ const HolidayForm = () => {
             onDateClick={
               canCreate
                 ? (dateStr) => {
-                    setholidaymodal(false);
-                    setIsUpdate(false);
-                    setHolidayId(null);
-                    setForm({ name: '', type: 'Public', fromDate: dateStr, toDate: dateStr, description: '' });
-                    setopen(true);
-                    focusNameInput();
-                  }
+                  setholidaymodal(false);
+                  setIsUpdate(false);
+                  setHolidayId(null);
+                  setForm({ name: '', type: 'Public', fromDate: dateStr, toDate: dateStr, description: '' });
+                  setopen(true);
+                  focusNameInput();
+                }
                 : undefined
             }
             onHolidayClick={
               canEdit
                 ? (item) => {
-                    if (!item?.raw) return;
-                    setholidaymodal(false);
-                    handleEdit(item.raw);
-                  }
+                  if (!item?.raw) return;
+                  setholidaymodal(false);
+                  handleEdit(item.raw);
+                }
                 : undefined
             }
           />

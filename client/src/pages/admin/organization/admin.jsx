@@ -122,7 +122,13 @@ export default function SuperAdminDashboard() {
     const handleEdit = (target) => {
         const admin = typeof target === 'object' ? target : admins[target];
         if (admin && admin._id) {
-            navigate(`/dashboard/organization/users/${admin._id}/edit`);
+            const rawName = admin.name || admin.email?.split('@')[0] || 'user';
+            const slug = String(rawName)
+                .toLowerCase()
+                .trim()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-|-$/g, '') || 'user';
+            navigate(`/dashboard/organization/users/${slug}/edit?id=${admin._id}`);
         }
     };
 

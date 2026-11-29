@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, forwardRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Search, X, Check } from 'lucide-react';
+import { ChevronDown, X, Check } from 'lucide-react';
 
 /**
  * SearchableSelect / Combobox Component
@@ -172,8 +172,9 @@ export const SearchableSelect = forwardRef(({
     if (disabled) return;
 
     if (!isOpen) {
-      if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+      if (e.key === 'ArrowDown' || e.key === 'Enter') {
         e.preventDefault();
+        updatePosition();
         setIsOpen(true);
       }
       return;
@@ -230,56 +231,92 @@ export const SearchableSelect = forwardRef(({
         </label>
       )}
 
-      {/* Combobox Trigger Button */}
+      {/* Single-Input Combobox Trigger */}
       <div
         ref={(node) => {
           triggerRef.current = node;
           if (typeof ref === 'function') ref(node);
           else if (ref) ref.current = node;
         }}
-        id={selectId}
         role="combobox"
         aria-expanded={isOpen}
         aria-haspopup="listbox"
-        tabIndex={disabled ? -1 : 0}
         onClick={() => {
           if (!disabled) {
             updatePosition();
-            setIsOpen((prev) => !prev);
+            if (!isOpen) setIsOpen(true);
+            searchInputRef.current?.focus();
           }
         }}
         className={`
-          relative flex items-center justify-between w-full rounded-lg border bg-white text-slate-800 transition-all duration-150 outline-none select-none
+          relative flex items-center justify-between w-full rounded-lg border bg-white text-slate-800 transition-all duration-150 outline-none
           ${sizeClasses[size] || sizeClasses.md}
           ${error
-            ? 'border-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-100 bg-red-50/20 text-red-900'
+            ? 'border-red-400 focus-within:border-red-500 focus-within:ring-2 focus-within:ring-red-100 bg-red-50/20 text-red-900'
             : isOpen
             ? 'border-teal-600 ring-2 ring-teal-100/80 shadow-xs'
             : 'border-slate-300 hover:border-slate-400'}
-          ${disabled ? 'bg-slate-100 text-slate-400 cursor-not-allowed border-slate-200' : 'cursor-pointer shadow-xs'}
+          ${disabled ? 'bg-slate-100 text-slate-400 cursor-not-allowed border-slate-200' : 'cursor-text shadow-xs'}
           ${className}
         `}
         {...props}
       >
-        <span className={`truncate flex-1 pr-2 ${!selectedOption ? 'text-slate-400' : 'text-slate-800 font-medium'}`}>
-          {selectedOption ? selectedOption.label : placeholder}
-        </span>
+        <input
+          ref={searchInputRef}
+          id={selectId}
+          type="text"
+          disabled={disabled}
+          value={isOpen ? search : (selectedOption ? selectedOption.label : '')}
+          onFocus={() => {
+            if (!disabled && !isOpen) {
+              updatePosition();
+              setIsOpen(true);
+            }
+          }}
+          onChange={(e) => {
+            if (!isOpen) {
+              updatePosition();
+              setIsOpen(true);
+            }
+            setSearch(e.target.value);
+            setHighlightedIndex(0);
+          }}
+          placeholder={isOpen ? (selectedOption ? selectedOption.label : (searchPlaceholder || placeholder)) : placeholder}
+          className={`w-full flex-1 bg-transparent outline-none truncate pr-2 placeholder:text-slate-400 ${
+            disabled ? 'cursor-not-allowed text-slate-400' : 'text-slate-800 font-medium'
+          }`}
+        />
 
-        <div className="flex items-center gap-1 ml-auto text-slate-400">
-          {allowClear && selectedOption && !disabled && (
+        <div className="flex items-center gap-1 ml-auto text-slate-400 shrink-0">
+          {((isOpen && search) || (allowClear && selectedOption)) && !disabled && (
             <button
               type="button"
               tabIndex={-1}
-              onClick={handleClear}
-              className="p-0.5 rounded-full hover:bg-slate-100 hover:text-slate-600 transition-colors"
-              title="Clear selection"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isOpen && search) {
+                  setSearch('');
+                  searchInputRef.current?.focus();
+                } else {
+                  handleClear(e);
+                }
+              }}
+              className="p-0.5 rounded-full hover:bg-slate-100 hover:text-slate-600 transition-colors cursor-pointer"
+              title={isOpen && search ? 'Clear search' : 'Clear selection'}
             >
               <X size={13} />
             </button>
           )}
           <ChevronDown
             size={15}
-            className={`transition-transform duration-200 text-slate-400 ${isOpen ? 'rotate-180 text-teal-600' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!disabled) {
+                updatePosition();
+                setIsOpen((prev) => !prev);
+              }
+            }}
+            className={`transition-transform duration-200 text-slate-400 cursor-pointer ${isOpen ? 'rotate-180 text-teal-600' : ''}`}
           />
         </div>
       </div>
@@ -298,30 +335,6 @@ export const SearchableSelect = forwardRef(({
             }}
             className="min-w-[160px] bg-white rounded-xl border border-slate-200 shadow-2xl overflow-hidden ring-1 ring-black/5 animate-in fade-in zoom-in-95 duration-100 flex flex-col backdrop-blur-sm"
           >
-            {/* Search Box Input */}
-            <div className="p-2 border-b border-slate-100 bg-slate-50/60 relative flex items-center">
-              <Search size={13} className="absolute left-4 text-slate-400 pointer-events-none" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setHighlightedIndex(0);
-                }}
-                placeholder={searchPlaceholder}
-                className="w-full pl-7 pr-7 py-1 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder:text-slate-400 outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600 transition-all"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch('')}
-                  className="absolute right-4 text-slate-400 hover:text-slate-600 p-0.5"
-                >
-                  <X size={12} />
-                </button>
-              )}
-            </div>
 
             {/* Options List */}
             <div

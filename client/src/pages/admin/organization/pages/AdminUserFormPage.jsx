@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
     ArrowLeft,
@@ -55,7 +55,9 @@ import {
 } from '../components/admin/userPermissionsConfig';
 
 const AdminUserFormPage = () => {
-    const { id } = useParams();
+    const { id: paramId } = useParams();
+    const [searchParams] = useSearchParams();
+    const id = searchParams.get('id') || (/^[0-9a-fA-F]{24}$/.test(paramId || '') ? paramId : undefined);
     const navigate = useNavigate();
     const dispatch = useDispatch();
     const { profile } = useOrganization();

@@ -95,7 +95,7 @@ export const BookingSummarySidebar = ({
           {selectedPlot ? (
             <div className="flex flex-col gap-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-slate-900">Plot #{selectedPlot.plotNumber}</span>
+                <span className="text-sm font-bold text-slate-900">{selectedPlot.plotNumber}</span>
                 <span className="px-2.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-xs font-bold">
                   AVAILABLE
                 </span>
@@ -182,7 +182,7 @@ export const BookingSummarySidebar = ({
               <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-100">
                 <span className="text-slate-400 font-semibold uppercase text-[10px]">Plot Selected:</span>
                 <span className="font-bold text-teal-900">
-                  Plot #{selectedPlot.plotNumber} ({plotArea} sqft @ ₹{effectiveRate}/sqft)
+                  {selectedPlot.plotNumber} ({plotArea} sqft @ ₹{effectiveRate}/sqft)
                 </span>
               </div>
             )}

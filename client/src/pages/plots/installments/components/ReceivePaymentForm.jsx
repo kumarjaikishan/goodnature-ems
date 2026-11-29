@@ -200,6 +200,23 @@ const ReceivePaymentForm = ({
               onChange={(val) => handleBookingSelect(val || '')}
               allowClear={true}
               required={true}
+              renderOption={(opt, isSelected) => {
+                const [custName, ...rest] = String(opt.subtitle || '').split('|');
+                const plotPart = rest.join('|').trim();
+                return (
+                  <div className="flex flex-col min-w-0">
+                    <span className="truncate">{opt.label}</span>
+                    {opt.subtitle && (
+                      <span className={`text-[11px] truncate ${isSelected ? 'text-teal-100' : 'text-slate-500'}`}>
+                        <strong className={`font-bold ${isSelected ? 'text-white' : 'text-slate-700'}`}>
+                          {custName.trim()}
+                        </strong>
+                        {plotPart ? ` | ${plotPart}` : ''}
+                      </span>
+                    )}
+                  </div>
+                );
+              }}
             />
           </div>
 
