@@ -259,11 +259,15 @@ export const LandAcquisitionSourcingSection = ({
     setLandSourcing(updated);
   };
 
-  // 4. When Allocated Area changes
+  // 4. When Allocated Area changes (digits + optional decimal only)
   const handleAreaChange = (idx, rawVal) => {
     const updated = [...landSourcing];
-    const val = rawVal === '' ? '' : Math.max(0, Number(rawVal) || 0);
-    updated[idx] = { ...updated[idx], allocatedSqFt: val };
+    let cleaned = String(rawVal ?? '').replace(/[^0-9.]/g, '');
+    const parts = cleaned.split('.');
+    if (parts.length > 2) {
+      cleaned = `${parts[0]}.${parts.slice(1).join('')}`;
+    }
+    updated[idx] = { ...updated[idx], allocatedSqFt: cleaned };
     setLandSourcing(updated);
   };
 
@@ -397,7 +401,7 @@ export const LandAcquisitionSourcingSection = ({
               >
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
                   {/* 1. Khata No. Dropdown (Searchable) */}
-                  <div className="sm:col-span-3 flex flex-col gap-1">
+                  <div className="sm:col-span-6 lg:col-span-2 flex flex-col gap-1">
                     <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
                       <span>1. Khata No.</span>
                       <span className="text-rose-500">*</span>
@@ -414,9 +418,9 @@ export const LandAcquisitionSourcingSection = ({
                   </div>
 
                   {/* 2. Plot / Khesra No. Dropdown (Searchable, filtered by Khata) */}
-                  <div className="sm:col-span-3 flex flex-col gap-1">
+                  <div className="sm:col-span-6 lg:col-span-2 flex flex-col gap-1">
                     <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
-                      <span>2. Plot / Khesra No.</span>
+                      <span>2. Khesra No.</span>
                       <span className="text-rose-500">*</span>
                     </label>
                     <SearchableSelect
@@ -432,7 +436,7 @@ export const LandAcquisitionSourcingSection = ({
                   </div>
 
                   {/* 3. Agreement No. Dropdown (Searchable, filtered by Khata & Khesra) */}
-                  <div className="sm:col-span-4 flex flex-col gap-1">
+                  <div className="sm:col-span-7 lg:col-span-5 flex flex-col gap-1">
                     <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
                       <span>3. Choose Agreement *</span>
                     </label>
@@ -449,7 +453,7 @@ export const LandAcquisitionSourcingSection = ({
                   </div>
 
                   {/* 4. Allocated Area (SqFt) Input & Delete */}
-                  <div className="sm:col-span-2 flex flex-col gap-1">
+                  <div className="sm:col-span-5 lg:col-span-3 flex flex-col gap-1">
                     <div className="flex items-center justify-between">
                       <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
                         Allocated Area *
@@ -475,17 +479,17 @@ export const LandAcquisitionSourcingSection = ({
                       })()}
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <div className="relative flex-1">
+                      <div className="relative flex-1 min-w-[90px]">
                         <input
-                          type="number"
-                          min="1"
-                          max={maxAvailSqFt > 0 ? maxAvailSqFt : undefined}
-                          value={src.allocatedSqFt || ''}
+                          type="tel"
+                          inputMode="decimal"
+                          pattern="[0-9]*\.?[0-9]*"
+                          value={src.allocatedSqFt === 0 || src.allocatedSqFt === '0' ? '' : (src.allocatedSqFt ?? '')}
                           onChange={(e) => handleAreaChange(idx, e.target.value)}
                           placeholder="Sq.Ft."
-                          className="h-8 px-2 text-xs font-bold text-slate-800 bg-white border border-slate-300 rounded-lg outline-none w-full text-right pr-8 focus:ring-2 focus:ring-teal-600 focus:border-teal-600 shadow-2xs"
+                          className="h-8 pl-2.5 pr-9 text-xs font-bold text-slate-800 bg-white border border-slate-300 rounded-lg outline-none w-full text-right focus:ring-2 focus:ring-teal-600 focus:border-teal-600 shadow-2xs"
                         />
-                        <span className="absolute right-1.5 top-2 text-[9px] text-slate-400 font-bold pointer-events-none">
+                        <span className="absolute right-2 top-2 text-[9px] text-slate-400 font-bold pointer-events-none">
                           SqFt
                         </span>
                       </div>
@@ -512,7 +516,7 @@ export const LandAcquisitionSourcingSection = ({
                         Khata: {src.khataNumber || 'General'}
                       </span>
                       <span className="font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                        Plot / Khesra: {src.khesraNumber || 'General'}
+                        Khesra: {src.khesraNumber || 'General'}
                       </span>
                       <span className="font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                         Agreement: {src.agreementNumber || 'N/A'}
