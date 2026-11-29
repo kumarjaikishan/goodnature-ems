@@ -876,7 +876,7 @@ const bulkMarkAttendance = async (req, res) => {
               dutyStart: snapshot.officeTime.in,
               dutyEnd: snapshot.officeTime.out,
 
-              rulesSnapshotId: (await getOrCreateRuleSnapshotId(req.user.companyId, emp.branchId, snapshot)).snapshotId,
+              rulesSnapshotId: (await getOrCreateRuleSnapshotId(req.user.companyId, branchId, snapshot)).snapshotId,
 
               workingMinutes,
               overtimeMinutes,

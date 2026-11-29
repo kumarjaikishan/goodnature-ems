@@ -16,7 +16,7 @@ const {
     getMinutesInAttendanceTimezone,
     ATTENDANCE_TIMEZONE
 } = require('./utils/attendanceTime');
-const { calculateStats } = require('./services/attendanceService');
+const { calculateStats, getOrCreateRuleSnapshotId } = require('./services/attendanceService');
 const { logEsslEvent } = require('./utils/esslLogger');
 const EsslEvent = require('./models/esslEvent');
 
@@ -339,6 +339,8 @@ router.post(['/essl/iclock/cdata', '/essl/iclock/cdata.aspx'], async (req, res) 
                     punchInStatus = "late";
                 }
 
+                const { snapshotId } = await getOrCreateRuleSnapshotId(whichCompany?._id, employeeDoc.branchId, snapshot);
+
                 attendance = new Attendance({
                     branchId: employeeDoc.branchId,
                     empId: employeeDoc.empId,
@@ -354,7 +356,7 @@ router.post(['/essl/iclock/cdata', '/essl/iclock/cdata.aspx'], async (req, res) 
                     dutyStart: snapshot?.officeTime?.in,
                     dutyEnd: snapshot?.officeTime?.out,
 
-                    rulesSnapshot: snapshot,
+                    rulesSnapshotId: snapshotId,
 
                     workingMinutes: 0,
                     overtimeMinutes: 0,
@@ -434,7 +436,10 @@ router.post(['/essl/iclock/cdata', '/essl/iclock/cdata.aspx'], async (req, res) 
                         attendance.punchInStatus = punchInStatus;
                         attendance.status = 'present';
                         attendance.source = 'device';
-                        attendance.rulesSnapshot = attendance.rulesSnapshot || snapshot;
+                        if (!attendance.rulesSnapshotId && !attendance.rulesSnapshot) {
+                            const { snapshotId } = await getOrCreateRuleSnapshotId(whichCompany?._id, employeeDoc.branchId, snapshot);
+                            if (snapshotId) attendance.rulesSnapshotId = snapshotId;
+                        }
                         attendance.dutyStart = attendance.dutyStart || snapshot?.officeTime?.in;
                         attendance.dutyEnd = attendance.dutyEnd || snapshot?.officeTime?.out;
                         await attendance.save();
