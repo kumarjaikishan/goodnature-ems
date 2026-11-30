@@ -239,16 +239,18 @@ export const ApproveReceiptModal = ({
             <span className="text-slate-600">Payment Mode:</span>
             <strong className="uppercase text-slate-900">{approvingReceipt?.paymentMode}</strong>
           </div>
-          <div className="flex justify-between">
-            <span className="text-slate-600">Receiving Account:</span>
-            <strong className="text-slate-900">
-              {approvingReceipt?.ledgerId && typeof approvingReceipt.ledgerId === 'object'
-                ? approvingReceipt.ledgerId.name
-                : approvingReceipt?.paymentMode === 'cash'
-                  ? 'Cash Ledger'
-                  : 'Default Company Bank'}
-            </strong>
-          </div>
+          {!approvingReceipt?.ledgerId?.bankName && (
+            <div className="flex justify-between">
+              <span className="text-slate-600">Receiving Account:</span>
+              <strong className="text-slate-900">
+                {approvingReceipt?.ledgerId && typeof approvingReceipt.ledgerId === 'object'
+                  ? approvingReceipt.ledgerId.name
+                  : approvingReceipt?.paymentMode === 'cash'
+                    ? 'Cash Ledger'
+                    : 'Default Company Bank'}
+              </strong>
+            </div>
+          )}
           {approvingReceipt?.ledgerId?.bankName && (
             <div className="flex justify-between">
               <span className="text-slate-600">Receiving Bank:</span>

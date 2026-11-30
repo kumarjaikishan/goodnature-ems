@@ -724,16 +724,18 @@ const ProductCollectionsPage = ({ initialView, type }) => {
               <span className="text-slate-600">Payment Mode:</span>
               <strong className="uppercase text-slate-900">{approvingCol?.paymentMode}</strong>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-600">Receiving Account:</span>
-              <strong className="text-slate-900">
-                {approvingCol?.ledgerId && typeof approvingCol.ledgerId === 'object'
-                  ? approvingCol.ledgerId.name
-                  : approvingCol?.paymentMode === 'cash'
-                    ? 'Cash Ledger'
-                    : 'Default Company Bank'}
-              </strong>
-            </div>
+            {!approvingCol?.ledgerId?.bankName && (
+              <div className="flex justify-between">
+                <span className="text-slate-600">Receiving Account:</span>
+                <strong className="text-slate-900">
+                  {approvingCol?.ledgerId && typeof approvingCol.ledgerId === 'object'
+                    ? approvingCol.ledgerId.name
+                    : approvingCol?.paymentMode === 'cash'
+                      ? 'Cash Ledger'
+                      : 'Default Company Bank'}
+                </strong>
+              </div>
+            )}
             {approvingCol?.ledgerId?.bankName && (
               <div className="flex justify-between">
                 <span className="text-slate-600">Receiving Bank:</span>
