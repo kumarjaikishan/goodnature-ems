@@ -253,8 +253,11 @@ const AdminDashboard = () => {
       const results = await Promise.allSettled(requests);
       const [empRes, attRes, ...rest] = results;
 
-      if (empRes.status === 'fulfilled' && Array.isArray(empRes.value))
-        dispatch(setEmployees(empRes.value));
+      const empList = empRes.status === 'fulfilled'
+        ? (Array.isArray(empRes.value) ? empRes.value : (Array.isArray(empRes.value?.list) ? empRes.value.list : null))
+        : null;
+      if (empList)
+        dispatch(setEmployees(empList));
       if (attRes.status === 'fulfilled' && Array.isArray(attRes.value?.data))
         dispatch(updateAttendance(attRes.value.data));
 

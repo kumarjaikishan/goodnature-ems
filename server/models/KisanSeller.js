@@ -44,6 +44,22 @@ const kisanSellerSchema = new mongoose.Schema(
       ifscCode: { type: String, default: '' },
       branch: { type: String, default: '' },
     },
+    coSellers: [
+      {
+        name: { type: String, required: true, trim: true },
+        guardianName: { type: String, default: '', trim: true },
+        relation: { type: String, default: 'S/o', trim: true },
+        mobile: { type: String, default: '', trim: true },
+        aadhaarNumber: { type: String, default: '', trim: true },
+        panNumber: { type: String, default: '', trim: true, uppercase: true },
+        bankDetails: {
+          bankName: { type: String, default: '' },
+          accountNumber: { type: String, default: '' },
+          ifscCode: { type: String, default: '' },
+          branch: { type: String, default: '' },
+        },
+      },
+    ],
     remarks: {
       type: String,
       default: '',

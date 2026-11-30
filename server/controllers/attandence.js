@@ -27,7 +27,7 @@ const { getRulesSnapshot, getOrCreateRuleSnapshotId, resolveRecordRules, calcula
 const { syncMonthlyEarnedWeeklyOff } = require('../services/weeklyOffService');
 const ApiResponse = require('../utils/apiResponse');
 const { logActivity } = require('../utils/auditLogger');
-const { getAllowedEmployeeIds } = require('../utils/employeeScope');
+const { getAllowedEmployeeIds, isEmployeeAllowed } = require('../utils/employeeScope');
 
 
 const webattandence = async (req, res, next) => {
@@ -37,6 +37,9 @@ const webattandence = async (req, res, next) => {
     // Validate required fields
     if (!employeeId || !departmentId || !date) {
       return res.status(400).json({ message: 'Missing required fields: employeeId, departmentId, or date' });
+    }
+    if (!isEmployeeAllowed(req, employeeId)) {
+      return res.status(403).json({ message: 'Access denied: employee not assigned to your account' });
     }
 
     // ✅ Normalize to proper UTC-midnight Date (consistent with ESSL + checkin)
@@ -153,7 +156,12 @@ const deleteattandence = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid or empty attandanceId array' });
     }
 
-    const result = await Attendance.deleteMany({ _id: { $in: attandanceId } });
+    const allowedEmployeeIds = getAllowedEmployeeIds(req);
+    const deleteFilter = { _id: { $in: attandanceId } };
+    if (allowedEmployeeIds !== null) {
+      deleteFilter.employeeId = { $in: allowedEmployeeIds };
+    }
+    const result = await Attendance.deleteMany(deleteFilter);
 
     if (result.deletedCount === 0) {
       return res.status(404).json({ message: 'No records found to delete' });
@@ -172,6 +180,9 @@ const checkin = async (req, res) => {
 
     if (!employeeId || !date) {
       return res.status(400).json({ message: 'Missing required fields: Employee and Date are required' });
+    }
+    if (!isEmployeeAllowed(req, employeeId)) {
+      return res.status(403).json({ message: 'Access denied: employee not assigned to your account' });
     }
 
     if (!status) {
@@ -1404,6 +1415,9 @@ const editattandence = async (req, res) => {
         return res.status(400).json({ message: "You can't edit this data" });
       }
     }
+    if (!isEmployeeAllowed(req, data.employeeId?._id || data.employeeId)) {
+      return res.status(403).json({ message: 'Access denied: employee not assigned to your account' });
+    }
 
     const baseDate = new Date(data.date);
 
@@ -1681,6 +1695,9 @@ const employeeAttandence = async (req, res, next) => {
     if (!employeedetail) {
       return res.status(404).json({ message: 'Employee details not found' });
     }
+    if (!isEmployeeAllowed(req, employeedetail._id)) {
+      return res.status(403).json({ message: 'Access denied: employee not assigned to your account' });
+    }
 
     const queryFilter = { employeeId: employeedetail._id };
 
@@ -1719,6 +1736,9 @@ const getSingleEmployeeAttendance = async (req, res, next) => {
 
     if (!employeeId || !date) {
       return res.status(400).json({ message: 'employeeId and date are required.' });
+    }
+    if (!isEmployeeAllowed(req, employeeId)) {
+      return res.status(403).json({ message: 'Access denied: employee not assigned to your account' });
     }
 
     const parsedDate = parseAttendanceDateTime(date);

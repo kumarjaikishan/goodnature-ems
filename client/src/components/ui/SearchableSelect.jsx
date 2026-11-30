@@ -92,20 +92,19 @@ export const SearchableSelect = forwardRef(({
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const dropdownHeight = dropdownRef.current ? dropdownRef.current.offsetHeight : 250;
     const spaceBelow = window.innerHeight - rect.bottom;
     const spaceAbove = rect.top;
+    const preferredMaxHeight = 230;
 
-    const shouldOpenAbove = spaceBelow < dropdownHeight + 12 && spaceAbove > spaceBelow;
+    const shouldOpenAbove = spaceBelow < preferredMaxHeight && spaceAbove > spaceBelow;
 
-    const top = shouldOpenAbove
-      ? Math.max(10, rect.top - dropdownHeight - 6)
-      : Math.min(window.innerHeight - 30, rect.bottom + 6);
-
+    const top = Math.min(window.innerHeight - 30, rect.bottom + 6);
+    const bottom = Math.max(10, window.innerHeight - rect.top + 6);
     const left = Math.max(10, Math.min(rect.left, window.innerWidth - rect.width - 10));
 
     setCoords({
       top,
+      bottom,
       left,
       width: rect.width,
       openAbove: shouldOpenAbove,
@@ -328,7 +327,9 @@ export const SearchableSelect = forwardRef(({
             ref={dropdownRef}
             style={{
               position: 'fixed',
-              top: `${coords.top}px`,
+              ...(coords.openAbove
+                ? { bottom: `${coords.bottom}px` }
+                : { top: `${coords.top}px` }),
               left: `${coords.left}px`,
               width: `${coords.width}px`,
               zIndex: 99999,

@@ -1578,7 +1578,47 @@ class KisanLandService {
   /**
    * Create a new Kisan / Seller
    */
+  _normalizeSellerMember(entry = {}) {
+    return {
+      name: String(entry.name || '').trim(),
+      guardianName: entry.guardianName ? String(entry.guardianName).trim() : '',
+      relation: entry.relation || 'S/o',
+      mobile: entry.mobile ? String(entry.mobile).trim() : '',
+      aadhaarNumber: entry.aadhaarNumber ? String(entry.aadhaarNumber).trim() : '',
+      panNumber: entry.panNumber ? String(entry.panNumber).trim().toUpperCase() : '',
+      bankDetails: {
+        bankName: entry.bankDetails?.bankName ? String(entry.bankDetails.bankName).trim() : '',
+        accountNumber: entry.bankDetails?.accountNumber ? String(entry.bankDetails.accountNumber).trim() : '',
+        ifscCode: entry.bankDetails?.ifscCode ? String(entry.bankDetails.ifscCode).trim().toUpperCase() : '',
+        branch: entry.bankDetails?.branch ? String(entry.bankDetails.branch).trim() : '',
+      },
+    };
+  }
+
+  /**
+   * Create a new Kisan / Seller (supports single or multiple joint sellers under one Seller ID)
+   */
   async createKisanSeller(data, userId = null) {
+    const rawSellers = Array.isArray(data.sellers) && data.sellers.length > 0
+      ? data.sellers.filter((s) => s && String(s.name || '').trim())
+      : null;
+
+    if (rawSellers) {
+      if (rawSellers.length === 0) {
+        throw new ApiError(400, 'At least one Farmer / Seller name is required');
+      }
+      const primary = this._normalizeSellerMember(rawSellers[0]);
+      const coSellers = rawSellers.slice(1).map((s) => this._normalizeSellerMember(s));
+      const doc = new KisanSeller({
+        ...primary,
+        address: data.address ? data.address.trim() : '',
+        coSellers,
+        remarks: data.remarks || '',
+        createdBy: userId,
+      });
+      return await doc.save();
+    }
+
     if (!data.name || !data.name.trim()) {
       throw new ApiError(400, 'Farmer / Seller name is required');
     }
@@ -1592,6 +1632,9 @@ class KisanLandService {
       panNumber: data.panNumber ? data.panNumber.trim().toUpperCase() : '',
       address: data.address ? data.address.trim() : '',
       bankDetails: data.bankDetails || {},
+      coSellers: Array.isArray(data.coSellers)
+        ? data.coSellers.filter((s) => s && String(s.name || '').trim()).map((s) => this._normalizeSellerMember(s))
+        : [],
       remarks: data.remarks || '',
       createdBy: userId,
     });
@@ -1608,14 +1651,30 @@ class KisanLandService {
       throw new ApiError(404, 'Kisan / Seller not found');
     }
 
-    if (data.name) doc.name = data.name.trim();
-    if (data.guardianName !== undefined) doc.guardianName = data.guardianName ? data.guardianName.trim() : '';
-    if (data.relation !== undefined) doc.relation = data.relation || 'Father';
-    if (data.mobile !== undefined) doc.mobile = data.mobile ? data.mobile.trim() : '';
-    if (data.aadhaarNumber !== undefined) doc.aadhaarNumber = data.aadhaarNumber ? data.aadhaarNumber.trim() : '';
-    if (data.panNumber !== undefined) doc.panNumber = data.panNumber ? data.panNumber.trim().toUpperCase() : '';
+    if (Array.isArray(data.sellers) && data.sellers.length > 0) {
+      const validSellers = data.sellers.filter((s) => s && String(s.name || '').trim());
+      if (validSellers.length === 0) {
+        throw new ApiError(400, 'At least one Farmer / Seller name is required');
+      }
+      const primary = this._normalizeSellerMember(validSellers[0]);
+      Object.assign(doc, primary);
+      doc.coSellers = validSellers.slice(1).map((s) => this._normalizeSellerMember(s));
+    } else {
+      if (data.name) doc.name = data.name.trim();
+      if (data.guardianName !== undefined) doc.guardianName = data.guardianName ? data.guardianName.trim() : '';
+      if (data.relation !== undefined) doc.relation = data.relation || 'Father';
+      if (data.mobile !== undefined) doc.mobile = data.mobile ? data.mobile.trim() : '';
+      if (data.aadhaarNumber !== undefined) doc.aadhaarNumber = data.aadhaarNumber ? data.aadhaarNumber.trim() : '';
+      if (data.panNumber !== undefined) doc.panNumber = data.panNumber ? data.panNumber.trim().toUpperCase() : '';
+      if (data.bankDetails !== undefined) doc.bankDetails = data.bankDetails;
+      if (Array.isArray(data.coSellers)) {
+        doc.coSellers = data.coSellers
+          .filter((s) => s && String(s.name || '').trim())
+          .map((s) => this._normalizeSellerMember(s));
+      }
+    }
+
     if (data.address !== undefined) doc.address = data.address ? data.address.trim() : '';
-    if (data.bankDetails !== undefined) doc.bankDetails = data.bankDetails;
     if (data.remarks !== undefined) doc.remarks = data.remarks;
     doc.updatedBy = userId;
 

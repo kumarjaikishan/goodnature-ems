@@ -4,6 +4,7 @@ import {
   Plus,
   Search,
   Edit2,
+  Eye,
   Trash2,
   Phone,
   CreditCard,
@@ -36,26 +37,31 @@ const KisanSellersTable = ({
   }, [searchTerm]);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [modalOpen, setModalOpen] = useState(false);
+  const [viewingSeller, setViewingSeller] = useState(null);
   const [editingSeller, setEditingSeller] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const canAddSeller = usePermission(['kisan_seller', 'kisan_ledger', 'plot_purchase'], 2);
   const canEditSeller = usePermission(['kisan_seller', 'kisan_ledger', 'plot_purchase'], 3);
   const canDeleteSeller = usePermission(['kisan_seller', 'kisan_ledger', 'plot_purchase'], 4);
 
-  const initialForm = {
+  const createEmptyMember = () => ({
     name: '',
     guardianName: '',
     relation: 'S/o',
     mobile: '',
     aadhaarNumber: '',
     panNumber: '',
-    address: '',
     bankDetails: {
       bankName: '',
       accountNumber: '',
       ifscCode: '',
       branch: '',
     },
+  });
+
+  const initialForm = {
+    sellers: [createEmptyMember()],
+    address: '',
     remarks: '',
   };
 
@@ -69,40 +75,110 @@ const KisanSellersTable = ({
 
   const handleOpenEdit = (seller) => {
     setEditingSeller(seller);
-    setForm({
+    const primaryMember = {
       name: seller.name || '',
       guardianName: seller.guardianName || '',
       relation: seller.relation || 'S/o',
       mobile: seller.mobile || '',
       aadhaarNumber: seller.aadhaarNumber || '',
       panNumber: seller.panNumber || '',
-      address: seller.address || '',
-      bankDetails: seller.bankDetails || {
-        bankName: '',
-        accountNumber: '',
-        ifscCode: '',
-        branch: '',
+      bankDetails: {
+        bankName: seller.bankDetails?.bankName || '',
+        accountNumber: seller.bankDetails?.accountNumber || '',
+        ifscCode: seller.bankDetails?.ifscCode || '',
+        branch: seller.bankDetails?.branch || '',
       },
+    };
+    const extraMembers = Array.isArray(seller.coSellers)
+      ? seller.coSellers.map((cs) => ({
+        name: cs.name || '',
+        guardianName: cs.guardianName || '',
+        relation: cs.relation || 'S/o',
+        mobile: cs.mobile || '',
+        aadhaarNumber: cs.aadhaarNumber || '',
+        panNumber: cs.panNumber || '',
+        bankDetails: {
+          bankName: cs.bankDetails?.bankName || '',
+          accountNumber: cs.bankDetails?.accountNumber || '',
+          ifscCode: cs.bankDetails?.ifscCode || '',
+          branch: cs.bankDetails?.branch || '',
+        },
+      }))
+      : [];
+    setForm({
+      sellers: [primaryMember, ...extraMembers],
+      address: seller.address || '',
       remarks: seller.remarks || '',
     });
     setModalOpen(true);
   };
 
+  const updateMemberField = (idx, field, value) => {
+    setForm((prev) => {
+      const next = [...prev.sellers];
+      next[idx] = { ...next[idx], [field]: value };
+      return { ...prev, sellers: next };
+    });
+  };
+
+  const updateMemberBankField = (idx, bankField, value) => {
+    setForm((prev) => {
+      const next = [...prev.sellers];
+      next[idx] = {
+        ...next[idx],
+        bankDetails: { ...(next[idx].bankDetails || {}), [bankField]: value },
+      };
+      return { ...prev, sellers: next };
+    });
+  };
+
+  const handleAddSellerRow = () => {
+    setForm((prev) => ({
+      ...prev,
+      sellers: [...prev.sellers, createEmptyMember()],
+    }));
+  };
+
+  const handleRemoveSellerRow = (idx) => {
+    setForm((prev) => {
+      if (prev.sellers.length <= 1) return prev;
+      return {
+        ...prev,
+        sellers: prev.sellers.filter((_, i) => i !== idx),
+      };
+    });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.name.trim()) {
-      toast.error('Farmer / Seller name is required');
+    const validSellers = (form.sellers || []).filter((s) => s.name && s.name.trim());
+    if (validSellers.length === 0) {
+      toast.error('At least one Farmer / Seller name is required');
       return;
     }
+    if (validSellers.length !== form.sellers.length) {
+      toast.error('Please enter a name for every added seller row or remove empty rows');
+      return;
+    }
+
+    const payload = {
+      sellers: validSellers,
+      address: form.address,
+      remarks: form.remarks,
+    };
 
     try {
       setSubmitting(true);
       if (editingSeller) {
-        await api.put(`/plots/kisan-sellers/${editingSeller._id}`, form);
+        await api.put(`/plots/kisan-sellers/${editingSeller._id}`, payload);
         toast.success('Kisan / Seller updated successfully');
       } else {
-        await api.post('/plots/kisan-sellers', form);
-        toast.success('Kisan / Seller added successfully');
+        await api.post('/plots/kisan-sellers', payload);
+        toast.success(
+          validSellers.length > 1
+            ? `${validSellers.length} joint sellers saved under one Seller ID`
+            : 'Kisan / Seller added successfully'
+        );
       }
       setModalOpen(false);
       if (fetchSellers) fetchSellers();
@@ -133,7 +209,15 @@ const KisanSellersTable = ({
   const filtered = sellers.filter((s) => {
     if (!debouncedSearch.trim()) return true;
     const term = debouncedSearch.toLowerCase();
+    const coMatch = Array.isArray(s.coSellers) && s.coSellers.some((cs) =>
+      (cs.name || '').toLowerCase().includes(term) ||
+      (cs.mobile || '').toLowerCase().includes(term) ||
+      (cs.aadhaarNumber || '').toLowerCase().includes(term) ||
+      (cs.panNumber || '').toLowerCase().includes(term) ||
+      (cs.guardianName || '').toLowerCase().includes(term)
+    );
     return (
+      coMatch ||
       (s.name || '').toLowerCase().includes(term) ||
       (s.mobile || '').toLowerCase().includes(term) ||
       (s.aadhaarNumber || '').toLowerCase().includes(term) ||
@@ -234,10 +318,20 @@ const KisanSellersTable = ({
                       {(currentPage - 1) * rowsPerPage + idx + 1}
                     </td>
                     <td className="p-3.5">
-                      <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                      <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
                         <Users size={14} className="text-teal-700 shrink-0" />
                         <span>{seller.name}</span>
+                        {Array.isArray(seller.coSellers) && seller.coSellers.length > 0 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
+                            +{seller.coSellers.length} Co-Seller{seller.coSellers.length > 1 ? 's' : ''}
+                          </span>
+                        )}
                       </div>
+                      {Array.isArray(seller.coSellers) && seller.coSellers.length > 0 && (
+                        <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                          {seller.coSellers.map((cs) => cs.name).filter(Boolean).join(', ')}
+                        </div>
+                      )}
                       {seller.bankDetails?.accountNumber && (
                         <div className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
                           <Building size={11} />
@@ -295,6 +389,14 @@ const KisanSellersTable = ({
                     </td>
                     <td className="p-3.5 pr-5 text-right">
                       <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setViewingSeller(seller)}
+                          className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded-lg transition cursor-pointer"
+                          title="View Seller Details"
+                        >
+                          <Eye size={14} />
+                        </button>
                         {canEditSeller && (
                           <button
                             type="button"
@@ -341,172 +443,296 @@ const KisanSellersTable = ({
       <Modalbox
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingSeller ? 'Edit Land Seller Details' : 'Add New Land Seller'}
-        subtitle="Master directory profile for quick selection in Plot Purchase agreements."
+        title={editingSeller ? 'Edit Land Seller Details' : 'Add New Land Seller(s)'}
+        subtitle="Add single or multiple joint sellers under one Seller ID for Plot Purchase agreements."
         icon={<Users size={20} />}
-        maxWidth="max-w-2xl"
+        maxWidth="max-w-3xl"
         footer={
-          <div className="flex items-center justify-end gap-2.5">
+          <div className="flex items-center justify-between gap-2.5 w-full">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setModalOpen(false)}
+              startIcon={<Plus size={14} />}
+              onClick={handleAddSellerRow}
             >
-              Cancel
+              Add Another Seller
             </Button>
-            <Button
-              type="submit"
-              form="kisan-seller-form"
-              variant="primary"
-              size="sm"
-              loading={submitting}
-              disabled={submitting}
-            >
-              {editingSeller ? 'Update Kisan / Seller' : 'Save Kisan / Seller'}
-            </Button>
+            <div className="flex items-center gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setModalOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="kisan-seller-form"
+                variant="primary"
+                size="sm"
+                loading={submitting}
+                disabled={submitting}
+              >
+                {editingSeller ? 'Update Kisan / Seller' : `Save ${(form.sellers || []).length > 1 ? `(${form.sellers.length} Sellers)` : 'Kisan / Seller'}`}
+              </Button>
+            </div>
           </div>
         }
       >
         <form id="kisan-seller-form" onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <Input
-                label="Seller Full Name"
-                required
-                placeholder="Seller Full Name"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
-            </div>
+          <div className="space-y-4">
+            {(form.sellers || []).map((member, idx) => (
+              <div
+                key={idx}
+                className="p-3.5 bg-white border border-slate-200 rounded-xl space-y-3 shadow-2xs"
+              >
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-800">
+                      Seller #{idx + 1}
+                    </span>
+                    {idx === 0 && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
+                        Primary
+                      </span>
+                    )}
+                  </div>
+                  {form.sellers.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSellerRow(idx)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-2 py-1 rounded-lg transition cursor-pointer"
+                    >
+                      <Trash2 size={13} />
+                      <span>Remove</span>
+                    </button>
+                  )}
+                </div>
 
-            <div>
-              <GuardianInput
-                label="Guardian / Father Name"
-                relation={form.relation || 'S/o'}
-                onRelationChange={(rel) => setForm({ ...form, relation: rel })}
-                value={form.guardianName || ''}
-                onChange={(e) => setForm({ ...form, guardianName: e.target.value })}
-                placeholder="Guardian / Father Name"
-              />
-            </div>
-          </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <Input
+                      label="Seller Full Name"
+                      required
+                      placeholder="Seller Full Name"
+                      value={member.name}
+                      onChange={(e) => updateMemberField(idx, 'name', e.target.value)}
+                    />
+                  </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="text-xs font-semibold text-slate-700 tracking-wide flex items-center gap-1 mb-1">
-                Mobile Number
-              </label>
-              <PhoneInput
-                placeholder="Mobile Number"
-                className="h-9 text-xs font-medium"
-                value={form.mobile}
-                onChange={(e) => setForm({ ...form, mobile: e.target.value })}
-              />
-            </div>
+                  <div>
+                    <GuardianInput
+                      label="Guardian Name"
+                      relation={member.relation || 'S/o'}
+                      onRelationChange={(rel) => updateMemberField(idx, 'relation', rel)}
+                      value={member.guardianName || ''}
+                      onChange={(e) => updateMemberField(idx, 'guardianName', e.target.value)}
+                      placeholder="Guardian Name"
+                    />
+                  </div>
+                </div>
 
-            <div>
-              <label className="text-xs font-semibold text-slate-700 tracking-wide flex items-center gap-1 mb-1">
-                Aadhaar Number
-              </label>
-              <AadhaarInput
-                placeholder="12 digit Aadhaar No."
-                className="h-9 text-xs font-medium"
-                value={form.aadhaarNumber}
-                onChange={(e) => setForm({ ...form, aadhaarNumber: e.target.value })}
-              />
-            </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700 tracking-wide flex items-center gap-1 mb-1">
+                      Mobile Number
+                    </label>
+                    <PhoneInput
+                      placeholder="Mobile Number"
+                      className="h-9 text-xs font-medium"
+                      value={member.mobile}
+                      onChange={(e) => updateMemberField(idx, 'mobile', e.target.value)}
+                    />
+                  </div>
 
-            <div>
-              <label className="text-xs font-semibold text-slate-700 tracking-wide flex items-center gap-1 mb-1">
-                PAN Card
-              </label>
-              <PanInput
-                placeholder="10 character PAN No."
-                className="h-9 text-xs"
-                value={form.panNumber}
-                onChange={(e) => setForm({ ...form, panNumber: e.target.value })}
-              />
-            </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700 tracking-wide flex items-center gap-1 mb-1">
+                      Aadhaar Number
+                    </label>
+                    <AadhaarInput
+                      placeholder="12 digit Aadhaar No."
+                      className="h-9 text-xs font-medium"
+                      value={member.aadhaarNumber}
+                      onChange={(e) => updateMemberField(idx, 'aadhaarNumber', e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700 tracking-wide flex items-center gap-1 mb-1">
+                      PAN Card
+                    </label>
+                    <PanInput
+                      placeholder="10 character PAN No."
+                      className="h-9 text-xs"
+                      value={member.panNumber}
+                      onChange={(e) => updateMemberField(idx, 'panNumber', e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {/* Individual Bank Details */}
+                <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2">
+                  <div className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                    <Building size={13} className="text-teal-700" />
+                    <span>Bank Account Details (Optional)</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <Input
+                      label="Bank Name"
+                      size="sm"
+                      placeholder="Bank Name (e.g. SBI, PNB)"
+                      value={member.bankDetails?.bankName || ''}
+                      onChange={(e) => updateMemberBankField(idx, 'bankName', e.target.value)}
+                    />
+                    <Input
+                      label="Account Number"
+                      size="sm"
+                      placeholder="Account Number"
+                      className="font-mono"
+                      value={member.bankDetails?.accountNumber || ''}
+                      onChange={(e) => updateMemberBankField(idx, 'accountNumber', e.target.value)}
+                    />
+                    <Input
+                      label="IFSC Code"
+                      size="sm"
+                      placeholder="IFSC Code"
+                      className="font-mono uppercase"
+                      value={member.bankDetails?.ifscCode || ''}
+                      onChange={(e) => updateMemberBankField(idx, 'ifscCode', e.target.value.toUpperCase())}
+                    />
+                    <Input
+                      label="Branch"
+                      size="sm"
+                      placeholder="Branch Location"
+                      value={member.bankDetails?.branch || ''}
+                      onChange={(e) => updateMemberBankField(idx, 'branch', e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
 
           <div>
             <Input
-              label="Address"
+              label="Address (Shared / Village)"
               placeholder="Enter Address"
               value={form.address}
               onChange={(e) => setForm({ ...form, address: e.target.value })}
             />
           </div>
-
-          {/* Bank Details Collapsible/Card */}
-          <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2.5">
-            <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <Building size={14} className="text-teal-700" />
-              <span>Bank Account Details (Optional)</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
-                <Input
-                  label="Bank Name"
-                  size="sm"
-                  placeholder="Bank Name (e.g. SBI, PNB)"
-                  value={form.bankDetails?.bankName || ''}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      bankDetails: { ...form.bankDetails, bankName: e.target.value },
-                    })
-                  }
-                />
-              </div>
-              <div>
-                <Input
-                  label="Account Number"
-                  size="sm"
-                  placeholder="Account Number"
-                  className="font-mono"
-                  value={form.bankDetails?.accountNumber || ''}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      bankDetails: { ...form.bankDetails, accountNumber: e.target.value },
-                    })
-                  }
-                />
-              </div>
-              <div>
-                <Input
-                  label="IFSC Code"
-                  size="sm"
-                  placeholder="IFSC Code"
-                  className="font-mono uppercase"
-                  value={form.bankDetails?.ifscCode || ''}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      bankDetails: { ...form.bankDetails, ifscCode: e.target.value.toUpperCase() },
-                    })
-                  }
-                />
-              </div>
-              <div>
-                <Input
-                  label="Branch"
-                  size="sm"
-                  placeholder="Branch Location"
-                  value={form.bankDetails?.branch || ''}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      bankDetails: { ...form.bankDetails, branch: e.target.value },
-                    })
-                  }
-                />
-              </div>
-            </div>
-          </div>
         </form>
+      </Modalbox>
+
+      {/* View Seller Details Modal */}
+      <Modalbox
+        open={Boolean(viewingSeller)}
+        onClose={() => setViewingSeller(null)}
+        title="Land Seller Details"
+        subtitle={viewingSeller ? `Seller ID: ${viewingSeller._id}` : ''}
+        icon={<Users size={20} />}
+        maxWidth="max-w-3xl"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setViewingSeller(null)}
+            >
+              Close
+            </Button>
+          </div>
+        }
+      >
+        {viewingSeller && (() => {
+          const allMembers = [
+            {
+              name: viewingSeller.name,
+              guardianName: viewingSeller.guardianName,
+              relation: viewingSeller.relation,
+              mobile: viewingSeller.mobile,
+              aadhaarNumber: viewingSeller.aadhaarNumber,
+              panNumber: viewingSeller.panNumber,
+              bankDetails: viewingSeller.bankDetails,
+            },
+            ...(Array.isArray(viewingSeller.coSellers) ? viewingSeller.coSellers : []),
+          ];
+          return (
+            <div className="space-y-4 text-xs">
+              {viewingSeller.address && (
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2 text-slate-700">
+                  <MapPin size={14} className="text-rose-500 shrink-0" />
+                  <span><strong className="text-slate-900">Address:</strong> {viewingSeller.address}</span>
+                </div>
+              )}
+
+              <div className="space-y-3">
+                {allMembers.map((m, idx) => (
+                  <div key={idx} className="p-3.5 bg-white border border-slate-200 rounded-xl space-y-2.5">
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900 text-sm">{m.name || '-'}</span>
+                        {idx === 0 ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
+                            Seller #1 (Primary)
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                            Seller #{idx + 1}
+                          </span>
+                        )}
+                      </div>
+                      {m.guardianName && (
+                        <span className="text-slate-600">
+                          {m.relation || 'S/o'} <strong className="text-slate-800">{m.guardianName}</strong>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
+                      <div>
+                        <span className="text-slate-400 block">Mobile</span>
+                        <span className="font-mono font-semibold text-slate-800">{m.mobile || '-'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Aadhaar</span>
+                        <span className="font-mono font-semibold text-slate-800">{m.aadhaarNumber || '-'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">PAN</span>
+                        <span className="font-mono font-semibold text-slate-800">{m.panNumber || '-'}</span>
+                      </div>
+                    </div>
+
+                    {(m.bankDetails?.bankName || m.bankDetails?.accountNumber || m.bankDetails?.ifscCode || m.bankDetails?.branch) && (
+                      <div className="p-2.5 bg-slate-50 border border-slate-200/80 rounded-lg grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                        <div>
+                          <span className="text-slate-400 block">Bank</span>
+                          <span className="font-semibold text-slate-800">{m.bankDetails.bankName || '-'}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block">Account No.</span>
+                          <span className="font-mono font-semibold text-slate-800">{m.bankDetails.accountNumber || '-'}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block">IFSC</span>
+                          <span className="font-mono font-semibold text-slate-800">{m.bankDetails.ifscCode || '-'}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block">Branch</span>
+                          <span className="font-semibold text-slate-800">{m.bankDetails.branch || '-'}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
       </Modalbox>
     </div>
   );

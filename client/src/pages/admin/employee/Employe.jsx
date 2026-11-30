@@ -136,8 +136,9 @@ const Employe = () => {
   const fetchEmployees = async () => {
     try {
       const data = await apiClient({ url: "getemployee" });
-      if (Array.isArray(data)) {
-        dispatch(setEmployees(data));
+      const list = Array.isArray(data) ? data : (Array.isArray(data?.list) ? data.list : null);
+      if (list) {
+        dispatch(setEmployees(list));
       }
     } catch (err) {
       console.error("Error fetching employees:", err);
@@ -552,9 +553,14 @@ const Employe = () => {
         branchMatch = empBranchId === String(filters.branch);
       }
 
-      return nameMatch && deptMatch && branchMatch;
+      const assignedIds = Array.isArray(profile?.assignedEmployeeIds) ? profile.assignedEmployeeIds.map(String) : [];
+      const empScopeMatch = (profile?.role !== 'superadmin' && profile?.role !== 'developer' && assignedIds.length > 0)
+        ? assignedIds.includes(String(emp._id))
+        : true;
+
+      return nameMatch && deptMatch && branchMatch && empScopeMatch;
     });
-  }, [employeelist, filters, userAllowedBranchIds]);
+  }, [employeelist, filters, userAllowedBranchIds, profile?.role, profile?.assignedEmployeeIds]);
 
   const columns = useMemo(() => getEmployeeColumns({
     canEdit,

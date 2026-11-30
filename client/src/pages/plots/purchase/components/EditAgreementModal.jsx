@@ -503,11 +503,16 @@ const EditAgreementModal = ({
                     <SearchableSelect
                       placeholder="-- Search / Select Land Seller (Name, Mobile, Father, Village) --"
                       searchPlaceholder="Search by name, mobile, father, address..."
-                      options={(sellers || []).map((s) => ({
-                        value: s._id,
-                        label: s.name,
-                        subtitle: `${s.mobile ? s.mobile : ''}${s.guardianName ? ` • s/o ${s.guardianName}` : ''}${s.address ? ` • ${s.address}` : ''}`.trim(),
-                      }))}
+                      options={(sellers || []).map((s) => {
+                        const coNames = Array.isArray(s.coSellers) ? s.coSellers.map((cs) => cs.name).filter(Boolean) : [];
+                        const coMobiles = Array.isArray(s.coSellers) ? s.coSellers.map((cs) => cs.mobile).filter(Boolean) : [];
+                        const allMobiles = [s.mobile, ...coMobiles].filter(Boolean).join(', ');
+                        return {
+                          value: s._id,
+                          label: coNames.length > 0 ? `${s.name}, ${coNames.join(', ')}` : s.name,
+                          subtitle: `${allMobiles}${s.guardianName ? ` • s/o ${s.guardianName}` : ''}${s.address ? ` • ${s.address}` : ''}`.trim(),
+                        };
+                      })}
                       value={
                         farmer.sellerId ||
                         (sellers.find((s) => s.name === farmer.name && (s.mobile === farmer.mobile || !farmer.mobile))?._id || '')

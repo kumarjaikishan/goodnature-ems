@@ -96,18 +96,28 @@ const AttenPerformance = () => {
     // Fetch employee list for selector
     useEffect(() => {
         if (reduxEmployees && reduxEmployees.length > 0) {
-            setEmployeeList(reduxEmployees);
+            setEmployeeList((reduxEmployees || []).filter((e) => {
+                const assignedIds = Array.isArray(profile?.assignedEmployeeIds) ? profile.assignedEmployeeIds.map(String) : [];
+                return (profile?.role !== 'superadmin' && profile?.role !== 'developer' && assignedIds.length > 0)
+                    ? assignedIds.includes(String(e._id || e.id))
+                    : true;
+            }));
         } else {
-            apiClient({ url: 'employeelist' })
+            apiClient({ url: 'getemployee' })
                 .then((res) => {
                     const list = res.list || res.employees || res.data || (Array.isArray(res) ? res : []);
-                    setEmployeeList(list);
+                    setEmployeeList(list.filter((e) => {
+                        const assignedIds = Array.isArray(profile?.assignedEmployeeIds) ? profile.assignedEmployeeIds.map(String) : [];
+                        return (profile?.role !== 'superadmin' && profile?.role !== 'developer' && assignedIds.length > 0)
+                            ? assignedIds.includes(String(e._id || e.id))
+                            : true;
+                    }));
                 })
                 .catch((err) => {
                     console.error('Failed to load employee list:', err);
                 });
         }
-    }, [reduxEmployees]);
+    }, [reduxEmployees, profile?.role, profile?.assignedEmployeeIds]);
 
     // Slug helper
     const toSlug = (text = '') => {
@@ -135,12 +145,20 @@ const AttenPerformance = () => {
 
     // Filter employee list by selected branch
     const filteredEmployeeList = useMemo(() => {
-        if (selectedBranch === 'all') return employeeList;
+        const assignedIds = Array.isArray(profile?.assignedEmployeeIds)
+            ? profile.assignedEmployeeIds.map(String)
+            : [];
+        const hasEmpRestriction = profile?.role !== 'superadmin' && profile?.role !== 'developer' && assignedIds.length > 0;
+
         return employeeList.filter((emp) => {
+            if (hasEmpRestriction && !assignedIds.includes(String(emp._id || emp.id))) {
+                return false;
+            }
+            if (selectedBranch === 'all') return true;
             const empBranchId = emp?.branchId?._id || emp?.branchId?.id || emp?.branchId;
             return String(empBranchId) === String(selectedBranch);
         });
-    }, [employeeList, selectedBranch]);
+    }, [employeeList, selectedBranch, profile?.role, profile?.assignedEmployeeIds]);
 
     // Format filtered employee options for SearchableSelect
     // Value MUST be unique (empId, userid._id, or _id) to prevent employees with the same name from colliding
