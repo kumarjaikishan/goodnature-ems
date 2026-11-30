@@ -221,55 +221,76 @@ export const ApproveReceiptModal = ({
       maxWidth="max-w-md"
     >
       <div className="text-xs text-slate-600 font-medium leading-relaxed space-y-3">
-        <p>
-          Are you approving the receipt of payment for{' '}
-          <strong className="text-slate-900 font-bold">
-            {approvingReceipt?.bookingId?.customerId?.name || 'Customer'}
-          </strong>{' '}
-          ({approvingReceipt?.bookingId?.bookingNumber})?
-        </p>
-
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 space-y-1.5 text-xs text-emerald-900 font-medium">
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 space-y-1.5 text-xs text-slate-700 font-medium">
           <div className="flex justify-between">
-            <span>Amount to Realize:</span>
-            <strong className="text-emerald-800 font-bold font-mono">
+            <span className="text-slate-600">Customer:</span>
+            <strong className="text-slate-900 font-semibold">
+              {approvingReceipt?.bookingId?.customerId?.name || 'Customer'}
+              {approvingReceipt?.bookingId?.bookingNumber ? ` (${approvingReceipt.bookingId.bookingNumber})` : ''}
+            </strong>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">Amount to Realize:</span>
+            <strong className="text-emerald-700 font-bold font-mono">
               ₹{(approvingReceipt?.amount || 0).toLocaleString('en-IN')}
             </strong>
           </div>
           <div className="flex justify-between">
-            <span>Payment Mode:</span>
-            <strong className="uppercase">{approvingReceipt?.paymentMode}</strong>
+            <span className="text-slate-600">Payment Mode:</span>
+            <strong className="uppercase text-slate-900">{approvingReceipt?.paymentMode}</strong>
           </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">Receiving Account:</span>
+            <strong className="text-slate-900">
+              {approvingReceipt?.ledgerId && typeof approvingReceipt.ledgerId === 'object'
+                ? approvingReceipt.ledgerId.name
+                : approvingReceipt?.paymentMode === 'cash'
+                  ? 'Cash Ledger'
+                  : 'Default Company Bank'}
+            </strong>
+          </div>
+          {approvingReceipt?.ledgerId?.bankName && (
+            <div className="flex justify-between">
+              <span className="text-slate-600">Receiving Bank:</span>
+              <strong className="text-slate-900">{approvingReceipt.ledgerId.bankName}</strong>
+            </div>
+          )}
+          {approvingReceipt?.ledgerId?.accountNumber && (
+            <div className="flex justify-between">
+              <span className="text-slate-600">Receiving A/C No.:</span>
+              <strong className="font-mono text-slate-900">{approvingReceipt.ledgerId.accountNumber}</strong>
+            </div>
+          )}
           {approvingReceipt?.transactionReference && (
             <div className="flex justify-between">
-              <span>Reference / UTR / Cheque:</span>
-              <strong className="font-mono">{approvingReceipt.transactionReference}</strong>
+              <span className="text-slate-600">Reference / UTR / Cheque:</span>
+              <strong className="font-mono text-slate-900">{approvingReceipt.transactionReference}</strong>
             </div>
           )}
           {(approvingReceipt?.bankName || approvingReceipt?.accountNumber) && (
-            <div className="pt-1.5 mt-1 border-t border-emerald-200/70 text-[11px] space-y-1">
+            <div className="pt-1.5 mt-1 border-t border-emerald-200/80 text-[11px] space-y-1">
               {approvingReceipt?.bankName && (
                 <div className="flex justify-between">
-                  <span className="text-emerald-800/80">Customer Bank:</span>
-                  <strong>{approvingReceipt.bankName}{approvingReceipt.bankBranch ? ` (${approvingReceipt.bankBranch})` : ''}</strong>
+                  <span className="text-slate-500">Customer Bank:</span>
+                  <strong className="text-slate-800">{approvingReceipt.bankName}{approvingReceipt.bankBranch ? ` (${approvingReceipt.bankBranch})` : ''}</strong>
                 </div>
               )}
               {approvingReceipt?.accountNumber && (
                 <div className="flex justify-between">
-                  <span className="text-emerald-800/80">A/C Number:</span>
-                  <strong className="font-mono">{approvingReceipt.accountNumber}</strong>
+                  <span className="text-slate-500">A/C Number:</span>
+                  <strong className="font-mono text-slate-800">{approvingReceipt.accountNumber}</strong>
                 </div>
               )}
               {approvingReceipt?.accountHolderName && (
                 <div className="flex justify-between">
-                  <span className="text-emerald-800/80">A/C Holder:</span>
-                  <strong>{approvingReceipt.accountHolderName}</strong>
+                  <span className="text-slate-500">A/C Holder:</span>
+                  <strong className="text-slate-800">{approvingReceipt.accountHolderName}</strong>
                 </div>
               )}
               {approvingReceipt?.ifscCode && (
                 <div className="flex justify-between">
-                  <span className="text-emerald-800/80">IFSC Code:</span>
-                  <strong className="font-mono">{approvingReceipt.ifscCode}</strong>
+                  <span className="text-slate-500">IFSC Code:</span>
+                  <strong className="font-mono text-slate-800">{approvingReceipt.ifscCode}</strong>
                 </div>
               )}
             </div>

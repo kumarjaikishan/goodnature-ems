@@ -1257,6 +1257,7 @@ class PlotCollectionService {
       PlotReceipt.find(query)
         .populate('branchId', 'name branchCode')
         .populate('createdBy', 'name email role')
+        .populate('ledgerId', 'name ledgerType bankName accountNumber ifscCode branchName accountType')
         .populate({
           path: 'bookingId',
           populate: [
@@ -1282,6 +1283,7 @@ class PlotCollectionService {
       receipt = await PlotReceipt.findById(id)
         .populate('branchId', 'name branchCode')
         .populate('createdBy', 'name email role')
+        .populate('ledgerId', 'name ledgerType bankName accountNumber ifscCode branchName accountType')
         .populate({
           path: 'bookingId',
           populate: [
@@ -1301,6 +1303,7 @@ class PlotCollectionService {
       })
         .populate('branchId', 'name branchCode')
         .populate('createdBy', 'name email role')
+        .populate('ledgerId', 'name ledgerType bankName accountNumber ifscCode branchName accountType')
         .populate({
           path: 'bookingId',
           populate: [

@@ -706,29 +706,50 @@ const ProductCollectionsPage = ({ initialView, type }) => {
         maxWidth="max-w-md"
       >
         <div className="text-xs text-slate-600 font-medium leading-relaxed space-y-3">
-          <p>
-            Are you approving the receipt of payment for{' '}
-            <strong className="text-slate-900 font-bold">
-              {approvingCol?.customer?.name || 'Customer'}
-            </strong>{' '}
-            ({approvingCol?.bookingNumber})?
-          </p>
-
-          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 space-y-1.5 text-xs text-emerald-900 font-medium">
+          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 space-y-1.5 text-xs text-slate-700 font-medium">
             <div className="flex justify-between">
-              <span>Amount to Realize:</span>
-              <strong className="text-emerald-800 font-bold font-mono">
+              <span className="text-slate-600">Customer:</span>
+              <strong className="text-slate-900 font-semibold">
+                {approvingCol?.customer?.name || 'Customer'}
+                {approvingCol?.bookingNumber ? ` (${approvingCol.bookingNumber})` : ''}
+              </strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">Amount to Realize:</span>
+              <strong className="text-emerald-700 font-bold font-mono">
                 ₹{(Number(approvingCol?.amountPaid) || 0).toLocaleString('en-IN')}
               </strong>
             </div>
             <div className="flex justify-between">
-              <span>Payment Mode:</span>
-              <strong className="uppercase">{approvingCol?.paymentMode}</strong>
+              <span className="text-slate-600">Payment Mode:</span>
+              <strong className="uppercase text-slate-900">{approvingCol?.paymentMode}</strong>
             </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">Receiving Account:</span>
+              <strong className="text-slate-900">
+                {approvingCol?.ledgerId && typeof approvingCol.ledgerId === 'object'
+                  ? approvingCol.ledgerId.name
+                  : approvingCol?.paymentMode === 'cash'
+                    ? 'Cash Ledger'
+                    : 'Default Company Bank'}
+              </strong>
+            </div>
+            {approvingCol?.ledgerId?.bankName && (
+              <div className="flex justify-between">
+                <span className="text-slate-600">Receiving Bank:</span>
+                <strong className="text-slate-900">{approvingCol.ledgerId.bankName}</strong>
+              </div>
+            )}
+            {approvingCol?.ledgerId?.accountNumber && (
+              <div className="flex justify-between">
+                <span className="text-slate-600">Receiving A/C No.:</span>
+                <strong className="font-mono text-slate-900">{approvingCol.ledgerId.accountNumber}</strong>
+              </div>
+            )}
             {approvingCol?.transactionReference && (
               <div className="flex justify-between">
-                <span>Reference / UTR / Cheque:</span>
-                <strong className="font-mono">{approvingCol.transactionReference}</strong>
+                <span className="text-slate-600">Reference / UTR / Cheque:</span>
+                <strong className="font-mono text-slate-900">{approvingCol.transactionReference}</strong>
               </div>
             )}
           </div>

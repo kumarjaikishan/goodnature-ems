@@ -503,6 +503,7 @@ class PlotProductService {
         },
       })
       .populate('createdById', 'name email')
+      .populate('collections.ledgerId', 'name ledgerType bankName accountNumber ifscCode branchName accountType')
       .lean();
 
     if (!booking) {
@@ -2320,6 +2321,7 @@ class PlotProductService {
         },
       })
       .populate('createdById', 'name email')
+      .populate('collections.ledgerId', 'name ledgerType bankName accountNumber ifscCode branchName accountType')
       .lean();
 
     const allCollections = [];
@@ -2353,6 +2355,7 @@ class PlotProductService {
             lateFinePaid: col.lateFinePaid || 0,
             lateFineRebate: col.lateFineRebate || 0,
             paymentMode: col.paymentMode || 'cash',
+            ledgerId: col.ledgerId || null,
             transactionReference: col.transactionReference || '',
             paymentDate: col.paymentDate || col.createdAt || b.createdAt,
             installmentNumbers: col.installmentNumbers || [],
