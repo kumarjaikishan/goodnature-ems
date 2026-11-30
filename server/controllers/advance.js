@@ -393,12 +393,18 @@ exports.editAdvance = async (req, res) => {
   }
 };
 
+const { getAllowedEmployeeIds } = require('../utils/employeeScope');
+
 // Get all advances
 exports.getAllAdvances = async (req, res) => {
   try {
     let query = {};
     if (req.user.role === "manager" && Array.isArray(req.user.branchIds)) {
       query.branchId = { $in: req.user.branchIds };
+    }
+    const allowedEmployeeIds = getAllowedEmployeeIds(req);
+    if (allowedEmployeeIds !== null) {
+      query.employeeId = { $in: allowedEmployeeIds };
     }
 
     const page = parseInt(req.query.page, 10) || 1;

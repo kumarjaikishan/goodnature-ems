@@ -23,6 +23,18 @@ const Counter = require('../models/Counter');
 const dayjs = require('dayjs');
 const { logActivity } = require('../utils/auditLogger');
 const checkPermission = require('../middleware/checkpermission');
+const authMiddleware = require('../middleware/auth_middleware');
+const { getAllowedEmployeeIds, isEmployeeAllowed } = require('../utils/employeeScope');
+
+const parseIdArray = (raw) => {
+    if (raw === undefined) return undefined;
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === 'string' && raw.startsWith('[')) {
+        try { return JSON.parse(raw); } catch (e) { return []; }
+    }
+    if (typeof raw === 'string') return raw ? [raw] : [];
+    return [];
+};
 
 const addDepartment = async (req, res, next) => {
     try {
@@ -361,6 +373,10 @@ const deleteemployee = async (req, res, next) => {
                 return res.status(403).json({ message: "Access denied: not your branch" });
             }
         }
+        if (!isEmployeeAllowed(req, employeeId)) {
+            await session.abortTransaction(); session.endSession();
+            return res.status(403).json({ message: "Access denied: employee not assigned to your account" });
+        }
 
         await employeeModal.deleteOne({ _id: employeeId }).session(session);
         await usermodal.deleteMany({ employeeId }).session(session);
@@ -409,6 +425,11 @@ const employeelist = async (req, res, next) => {
             if (requestedBranch && requestedBranch !== 'all') {
                 queryFilter.branchId = requestedBranch;
             }
+        }
+
+        const allowedEmployeeIds = getAllowedEmployeeIds(req);
+        if (allowedEmployeeIds !== null) {
+            queryFilter._id = { $in: allowedEmployeeIds };
         }
 
         const page = parseInt(req.query.page, 10) || 1;
@@ -461,15 +482,8 @@ const addAdmin = async (req, res, next) => {
             return res.status(409).json({ message: 'Email already in use.' });
         }
 
-        let parsedBranchIds = [];
-        if (branchIds) {
-            if (Array.isArray(branchIds)) parsedBranchIds = branchIds;
-            else if (typeof branchIds === 'string' && branchIds.startsWith('[')) {
-                try { parsedBranchIds = JSON.parse(branchIds); } catch (e) { parsedBranchIds = []; }
-            } else if (typeof branchIds === 'string') {
-                parsedBranchIds = [branchIds];
-            }
-        }
+        const parsedBranchIds = parseIdArray(branchIds) || [];
+        const parsedAssignedEmployeeIds = parseIdArray(req.body.assignedEmployeeIds) || [];
 
         const fields = {
             name: name.trim(),
@@ -478,6 +492,7 @@ const addAdmin = async (req, res, next) => {
             password,
             companyId: req.user.companyId,
             branchIds: parsedBranchIds,
+            assignedEmployeeIds: parsedAssignedEmployeeIds,
             isBlocked: isBlocked === true || isBlocked === 'true',
         };
 
@@ -566,6 +581,7 @@ const getAdmin = async (req, res, next) => {
             _id: { $ne: req.userid }
         })
         .populate('branchIds', 'name branchCode location')
+        .populate('assignedEmployeeIds', 'empId branchId userid')
         .populate('bankPermissions.allowedBankIds', 'name bankName accountNumber ifscCode branchName accountType')
         .populate('cashPermissions.allowedCashLedgerIds', 'name ledgerType assignedUserId')
         .sort({ createdAt: -1 })
@@ -589,6 +605,7 @@ const getAdminById = async (req, res, next) => {
             role: { $in: MANAGED_ROLES }
         })
         .populate('branchIds', 'name branchCode location')
+        .populate('assignedEmployeeIds', 'empId branchId userid')
         .populate('bankPermissions.allowedBankIds', 'name bankName accountNumber ifscCode branchName accountType')
         .populate('cashPermissions.allowedCashLedgerIds', 'name ledgerType assignedUserId')
         .lean();
@@ -681,15 +698,8 @@ const editAdmin = async (req, res, next) => {
 
         const oldprofile = targetUser.profileImage || undefined;
 
-        let parsedBranchIds = undefined;
-        if (req.body.branchIds !== undefined) {
-            if (Array.isArray(req.body.branchIds)) parsedBranchIds = req.body.branchIds;
-            else if (typeof req.body.branchIds === 'string' && req.body.branchIds.startsWith('[')) {
-                try { parsedBranchIds = JSON.parse(req.body.branchIds); } catch (e) { parsedBranchIds = []; }
-            } else if (typeof req.body.branchIds === 'string') {
-                parsedBranchIds = req.body.branchIds ? [req.body.branchIds] : [];
-            }
-        }
+        const parsedBranchIds = parseIdArray(req.body.branchIds);
+        const parsedAssignedEmployeeIds = parseIdArray(req.body.assignedEmployeeIds);
 
         const fields = {
             name: name.trim(),
@@ -704,6 +714,9 @@ const editAdmin = async (req, res, next) => {
 
         if (parsedBranchIds !== undefined) {
             fields.branchIds = parsedBranchIds;
+        }
+        if (parsedAssignedEmployeeIds !== undefined) {
+            fields.assignedEmployeeIds = parsedAssignedEmployeeIds;
         }
 
         // Convert permissions if stringified
@@ -773,6 +786,7 @@ const editAdmin = async (req, res, next) => {
             { $set: fields },
             { new: true }
         );
+        authMiddleware.clearUserCache(id);
 
         // Two-way sync branch.managerIds when user.branchIds is updated
         if (parsedBranchIds !== undefined && targetUser.role !== 'sponsor') {
@@ -876,7 +890,7 @@ const firstfetch = async (req, res, next) => {
         const userId = req.user?.id || req.userid;
         const [user, companye, allowedBranchIds] = await Promise.all([
             usermodal.findById(userId)
-                .select('name email profileImage photo role permissions branchIds bankPermissions cashPermissions plotTransactionScope sponsorCode customerCode isDeveloperSponsor sponsorId mobile')
+                .select('name email profileImage photo role permissions branchIds assignedEmployeeIds bankPermissions cashPermissions plotTransactionScope sponsorCode customerCode isDeveloperSponsor sponsorId mobile')
                 .populate('bankPermissions.allowedBankIds', 'name bankName accountNumber ifscCode branchName accountType')
                 .populate('cashPermissions.allowedCashLedgerIds', 'name ledgerType assignedUserId')
                 .lean(),

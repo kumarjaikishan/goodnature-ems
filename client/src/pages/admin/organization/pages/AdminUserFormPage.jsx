@@ -61,13 +61,14 @@ const AdminUserFormPage = () => {
     const navigate = useNavigate();
     const dispatch = useDispatch();
     const { profile } = useOrganization();
-    const { branch: branchList } = useSelector((state) => state.user || {});
+    const { branch: branchList, employee: employeeList } = useSelector((state) => state.user || {});
 
     const isEditMode = Boolean(id);
     const [initialLoading, setInitialLoading] = useState(isEditMode);
     const [saving, setSaving] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [moduleSearch, setModuleSearch] = useState('');
+    const [employeeScopeSearch, setEmployeeScopeSearch] = useState('');
     const [activePermTab, setActivePermTab] = useState('all');
     const [newModule, setNewModule] = useState('');
 
@@ -93,6 +94,7 @@ const AdminUserFormPage = () => {
         password: '',
         role: 'admin',
         branchIds: [],
+        assignedEmployeeIds: [],
         isBlocked: false,
         profileImage: null,
         profilePreview: '',
@@ -183,6 +185,9 @@ const AdminUserFormPage = () => {
             const assignedBranchIds = (userRecord.branchIds || []).map((b) =>
                 typeof b === 'object' ? b._id : b
             );
+            const assignedEmpIds = (userRecord.assignedEmployeeIds || []).map((e) =>
+                typeof e === 'object' ? e._id : e
+            );
             const fallbackPerms = getPresetPermissions(userRecord.role);
 
             const loadedBankPerms = userRecord.bankPermissions ? {
@@ -215,6 +220,7 @@ const AdminUserFormPage = () => {
                 password: '',
                 role: userRecord.role || 'admin',
                 branchIds: assignedBranchIds,
+                assignedEmployeeIds: assignedEmpIds,
                 isBlocked: Boolean(userRecord.isBlocked),
                 profilePreview: userRecord.profileImage || '',
                 profileImage: null,
@@ -300,6 +306,54 @@ const AdminUserFormPage = () => {
         setForm((prev) => ({
             ...prev,
             branchIds: [],
+        }));
+    };
+
+    // Employee Scope Helpers
+    const activeEmployeeOptions = useMemo(() => {
+        const list = (employeeList || []).filter((e) => e.status !== false);
+        const branchFiltered = (form.branchIds && form.branchIds.length > 0)
+            ? list.filter((e) => form.branchIds.includes(String(e.branchId?._id || e.branchId || '')))
+            : list;
+        const q = employeeScopeSearch.trim().toLowerCase();
+        if (!q) return branchFiltered;
+        return branchFiltered.filter((e) => {
+            const name = (e.userid?.name || e.employeeName || '').toLowerCase();
+            const code = String(e.empId || '').toLowerCase();
+            return name.includes(q) || code.includes(q);
+        });
+    }, [employeeList, form.branchIds, employeeScopeSearch]);
+
+    const allVisibleEmployeesSelected =
+        activeEmployeeOptions.length > 0 &&
+        activeEmployeeOptions.every((e) => form.assignedEmployeeIds?.includes(e._id));
+
+    const toggleEmployeeSelection = (empId) => {
+        setForm((prev) => {
+            const current = prev.assignedEmployeeIds || [];
+            const exists = current.includes(empId);
+            return {
+                ...prev,
+                assignedEmployeeIds: exists
+                    ? current.filter((idVal) => idVal !== empId)
+                    : [...current, empId],
+            };
+        });
+    };
+
+    const handleSelectAllEmployees = () => {
+        if (activeEmployeeOptions.length === 0) return;
+        setForm((prev) => {
+            const existing = new Set(prev.assignedEmployeeIds || []);
+            activeEmployeeOptions.forEach((e) => existing.add(e._id));
+            return { ...prev, assignedEmployeeIds: Array.from(existing) };
+        });
+    };
+
+    const handleClearEmployees = () => {
+        setForm((prev) => ({
+            ...prev,
+            assignedEmployeeIds: [],
         }));
     };
 
@@ -561,6 +615,7 @@ const AdminUserFormPage = () => {
             }
             formData.append('isBlocked', form.isBlocked ? 'true' : 'false');
             formData.append('branchIds', JSON.stringify(form.branchIds || []));
+            formData.append('assignedEmployeeIds', JSON.stringify(form.assignedEmployeeIds || []));
             formData.append('permissions', JSON.stringify(form.permissions || {}));
             formData.append('bankPermissions', JSON.stringify(form.bankPermissions || {}));
             formData.append('cashPermissions', JSON.stringify(form.cashPermissions || {}));
@@ -955,6 +1010,93 @@ const AdminUserFormPage = () => {
                             ) : (
                                 <div className="col-span-3 p-4 bg-slate-50 border border-slate-200 rounded-xl text-center text-xs text-slate-400">
                                     No branches configured in organization master.
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* SECTION 2B: Assigned Employee(s) Scope */}
+                    <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-4">
+                        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                            <div className="flex items-center gap-2">
+                                <User size={16} className="text-teal-700" />
+                                <span className="text-slate-800 font-bold text-sm">Assigned Employee(s)</span>
+                                <span className="text-xs px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 font-bold font-mono">
+                                    {(form.assignedEmployeeIds || []).length} selected
+                                </span>
+                            </div>
+
+                            <div className="flex items-center gap-3 text-xs">
+                                <div className="relative">
+                                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                                    <input
+                                        type="text"
+                                        value={employeeScopeSearch}
+                                        onChange={(e) => setEmployeeScopeSearch(e.target.value)}
+                                        placeholder="Search employee..."
+                                        className="h-7 pl-7 pr-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-teal-600 focus:bg-white w-44"
+                                    />
+                                </div>
+                                {activeEmployeeOptions.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={allVisibleEmployeesSelected ? handleClearEmployees : handleSelectAllEmployees}
+                                        className="text-teal-800 font-bold hover:underline cursor-pointer flex items-center gap-1 whitespace-nowrap"
+                                    >
+                                        {allVisibleEmployeesSelected ? (
+                                            <>
+                                                <Square size={13} /> Clear All
+                                            </>
+                                        ) : (
+                                            <>
+                                                <CheckSquare size={13} /> Select All
+                                            </>
+                                        )}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        <p className="text-xs text-slate-500">
+                            If one or more employees are checked, this <span className="font-bold text-slate-700">{roleDisplayName}</span> can only view those employees&apos; attendance and related transactions (advances, payroll, employee ledger). Leave unchecked for full branch access.
+                        </p>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1 max-h-64 overflow-y-auto pr-1">
+                            {activeEmployeeOptions.length > 0 ? (
+                                activeEmployeeOptions.map((emp) => {
+                                    const isSelected = form.assignedEmployeeIds?.includes(emp._id);
+                                    const empName = emp.userid?.name || emp.employeeName || 'Unnamed';
+                                    return (
+                                        <button
+                                            type="button"
+                                            key={emp._id}
+                                            onClick={() => toggleEmployeeSelection(emp._id)}
+                                            className={`flex items-center justify-between p-2.5 rounded-xl text-left border transition-all cursor-pointer select-none ${
+                                                isSelected
+                                                    ? 'bg-teal-50/70 border-teal-500 text-teal-950 font-bold shadow-xs'
+                                                    : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50/50'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-2.5 truncate">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isSelected}
+                                                    readOnly
+                                                    className="w-4 h-4 accent-teal-700 text-teal-700 rounded focus:ring-teal-600 border-slate-300 pointer-events-none shrink-0"
+                                                />
+                                                <span className="text-xs truncate">{empName}</span>
+                                            </div>
+                                            {emp.empId && (
+                                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200 ml-2 shrink-0">
+                                                    {emp.empId}
+                                                </span>
+                                            )}
+                                        </button>
+                                    );
+                                })
+                            ) : (
+                                <div className="col-span-3 p-4 bg-slate-50 border border-slate-200 rounded-xl text-center text-xs text-slate-400">
+                                    No matching active employees found for the selected branch(es).
                                 </div>
                             )}
                         </div>

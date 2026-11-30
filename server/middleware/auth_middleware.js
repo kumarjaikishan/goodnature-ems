@@ -21,25 +21,30 @@ const authmiddlewre = async (req, res, next) => {
 
         let isBlocked = false;
         let userExists = true;
+        let assignedEmployeeIds = [];
 
         if (cached && cached.expiry > now) {
             isBlocked = cached.isBlocked;
             userExists = cached.userExists;
+            assignedEmployeeIds = cached.assignedEmployeeIds || [];
         } else {
-            const dbUser = await usermodel.findById(userId).select('isBlocked').lean();
+            const dbUser = await usermodel.findById(userId).select('isBlocked assignedEmployeeIds').lean();
             if (!dbUser) {
                 userExists = false;
             } else {
                 isBlocked = Boolean(dbUser.isBlocked);
+                assignedEmployeeIds = Array.isArray(dbUser.assignedEmployeeIds)
+                    ? dbUser.assignedEmployeeIds.map(String)
+                    : [];
             }
-            userStatusCache.set(String(userId), { isBlocked, userExists, expiry: now + USER_CACHE_TTL });
+            userStatusCache.set(String(userId), { isBlocked, userExists, assignedEmployeeIds, expiry: now + USER_CACHE_TTL });
         }
 
         if (!userExists || isBlocked) {
             return res.status(401).json({ message: "Your account is blocked or inactive. Please contact administrator." });
         }
 
-        req.user = verified;
+        req.user = { ...verified, assignedEmployeeIds };
         req.userid = verified.id;
         req.token = token;
         next();
@@ -53,5 +58,9 @@ const authmiddlewre = async (req, res, next) => {
         res.status(401).json({ message: error.message || 'Authentication failed' });
     }
 }
+
+authmiddlewre.clearUserCache = (userId) => {
+    if (userId) userStatusCache.delete(String(userId));
+};
 
 module.exports = authmiddlewre;

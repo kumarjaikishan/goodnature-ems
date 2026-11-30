@@ -27,6 +27,7 @@ const { getRulesSnapshot, getOrCreateRuleSnapshotId, resolveRecordRules, calcula
 const { syncMonthlyEarnedWeeklyOff } = require('../services/weeklyOffService');
 const ApiResponse = require('../utils/apiResponse');
 const { logActivity } = require('../utils/auditLogger');
+const { getAllowedEmployeeIds } = require('../utils/employeeScope');
 
 
 const webattandence = async (req, res, next) => {
@@ -1213,6 +1214,10 @@ const allAttandence = async (req, res, next) => {
       const allowedBranches = (req.user.branchIds || []).map(String);
       filter.branchId = { $in: allowedBranches };
     }
+    const allowedEmployeeIds = getAllowedEmployeeIds(req);
+    if (allowedEmployeeIds !== null) {
+      filter.employeeId = { $in: allowedEmployeeIds };
+    }
     const data = await Attendance.find(filter)
       .populate('employeeId', 'name email empId')
       .sort({ date: -1 })
@@ -1322,7 +1327,11 @@ const getAttendanceList = async (req, res, next) => {
     // A specific employeeId always wins. Otherwise, department/name search
     // requires resolving matching employee ids first (Attendance doesn't
     // store department or name directly).
+    const allowedEmployeeIds = getAllowedEmployeeIds(req);
     if (employeeId) {
+      if (allowedEmployeeIds !== null && !allowedEmployeeIds.includes(String(employeeId))) {
+        return ApiResponse.paginated(res, [], { page, limit, total: 0, pages: 0 });
+      }
       attendanceFilter.employeeId = employeeId;
     } else if ((departmentId && departmentId !== 'all') || employeeNameSearch) {
       const employeeFilter = { companyId };
@@ -1332,12 +1341,17 @@ const getAttendanceList = async (req, res, next) => {
       if (managerEmployeeIds) employeeFilter._id = { $in: managerEmployeeIds };
 
       const matchingEmployees = await employee.find(employeeFilter).select('_id').lean();
-      const ids = matchingEmployees.map((e) => e._id);
+      let ids = matchingEmployees.map((e) => e._id);
+      if (allowedEmployeeIds !== null) {
+        ids = ids.filter((id) => allowedEmployeeIds.includes(String(id)));
+      }
 
       if (!ids.length) {
         return ApiResponse.paginated(res, [], { page, limit, total: 0, pages: 0 });
       }
       attendanceFilter.employeeId = { $in: ids };
+    } else if (allowedEmployeeIds !== null) {
+      attendanceFilter.employeeId = { $in: allowedEmployeeIds };
     }
 
     const sort = { date: sortDir === 'asc' ? 1 : -1, empId: 1 };
@@ -1773,6 +1787,11 @@ const getBulkMarkData = async (req, res, next) => {
       employeeFilter.department = departmentId;
     }
 
+    const allowedEmployeeIds = getAllowedEmployeeIds(req);
+    if (allowedEmployeeIds !== null) {
+      employeeFilter._id = { $in: allowedEmployeeIds };
+    }
+
     // Fetch matching employees with populated userid name
     const employeesList = await employee.find(employeeFilter)
       .select('_id empId profileimage branchId department userid')
@@ -1860,8 +1879,17 @@ const getAttendanceReport = async (req, res, next) => {
 
     if (departmentId && departmentId !== 'all') {
       const matchingEmployees = await employee.find({ companyId, department: departmentId }).select('_id').lean();
-      const ids = matchingEmployees.map(e => e._id);
+      let ids = matchingEmployees.map(e => e._id);
+      const allowedEmployeeIds = getAllowedEmployeeIds(req);
+      if (allowedEmployeeIds !== null) {
+        ids = ids.filter((id) => allowedEmployeeIds.includes(String(id)));
+      }
       attendanceFilter.employeeId = { $in: ids };
+    } else {
+      const allowedEmployeeIds = getAllowedEmployeeIds(req);
+      if (allowedEmployeeIds !== null) {
+        attendanceFilter.employeeId = { $in: allowedEmployeeIds };
+      }
     }
 
     const attendance = await Attendance.find(attendanceFilter)

@@ -960,8 +960,8 @@ const VoucherList = () => {
               </button>
             )}
 
-            {/* Edit — only for manual PENDING vouchers and canUpdate (voucher:3) */}
-            {canUpdate && isManual && status === "PENDING" && (
+            {/* Edit — for manual vouchers when user has voucher:3 (Update) permission */}
+            {canUpdate && isManual && (
               <button
                 title="Edit Voucher"
                 onClick={() => handleOpenEdit(row)}
@@ -971,10 +971,10 @@ const VoucherList = () => {
               </button>
             )}
 
-            {/* Delete — only for manual PENDING vouchers and canDelete (voucher:4), or in development mode for any voucher */}
-            {(import.meta.env.DEV || (canDelete && isManual && status === "PENDING")) && (
+            {/* Delete — when user has voucher:4 (Delete) permission (or in dev mode) */}
+            {(canDelete || import.meta.env.DEV) && (
               <button
-                title={import.meta.env.DEV ? "Delete Voucher (Dev Mode)" : "Delete Voucher"}
+                title="Delete Voucher"
                 onClick={() => handleDeleteVoucher(row._id)}
                 className="p-1 rounded text-slate-500 hover:text-red-700 hover:bg-red-50 transition cursor-pointer"
               >

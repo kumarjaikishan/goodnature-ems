@@ -14,6 +14,10 @@ const userSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Branch'
     }],
+    assignedEmployeeIds: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'employee'
+    }],
     employeeId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'employee'

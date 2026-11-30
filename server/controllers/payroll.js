@@ -557,6 +557,8 @@ exports.editPayroll = async (req, res, next) => {
   }
 };
 
+const { getAllowedEmployeeIds, isEmployeeAllowed } = require('../utils/employeeScope');
+
 exports.allPayroll = async (req, res, next) => {
   try {
     const { month, year } = req.query;
@@ -564,6 +566,10 @@ exports.allPayroll = async (req, res, next) => {
 
     if (req.user.role === "manager" && Array.isArray(req.user.branchIds)) {
       query.branchId = { $in: req.user.branchIds };
+    }
+    const allowedEmployeeIds = getAllowedEmployeeIds(req);
+    if (allowedEmployeeIds !== null) {
+      query.employeeId = { $in: allowedEmployeeIds };
     }
     if (month) {
       query.month = parseInt(month, 10);
@@ -602,6 +608,9 @@ exports.getPayroll = async (req, res, next) => {
       if (!req.user.branchIds.includes(payroll?.branchId?.toString())) {
         return next({ status: 403, message: "You are not authorized" });
       }
+    }
+    if (!isEmployeeAllowed(req, payroll?.employeeId?._id || payroll?.employeeId)) {
+      return next({ status: 403, message: "You are not authorized for this employee" });
     }
 
     return res.status(200).json({ payroll });

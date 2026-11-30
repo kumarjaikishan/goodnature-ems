@@ -987,8 +987,9 @@ exports.deleteVoucher = async (req, res, next) => {
     }
 
     const isDev = process.env.NODE_ENV === 'development';
+    const hasDeletePerm = Array.isArray(req.user?.permissions?.voucher) && req.user.permissions.voucher.includes(4);
 
-    if (!isDev && voucher.referenceType !== 'MANUAL') {
+    if (!isDev && !isGlobalAdmin && !hasDeletePerm && voucher.referenceType !== 'MANUAL') {
       return res.status(400).json({ message: "Only manual vouchers can be deleted" });
     }
 

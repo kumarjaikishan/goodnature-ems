@@ -10,10 +10,14 @@ const User = require('../models/user');
 const fs = require("fs");
 const accountingService = require('../services/accountingService');
 const { withTransaction } = require('../utils/transaction');
+const { isEmployeeAllowed } = require('../utils/employeeScope');
 
 const getEmployeeLedger = async (req, res, next) => {
   try {
     const { employeeId } = req.params;
+    if (!isEmployeeAllowed(req, employeeId)) {
+      return res.status(403).json({ message: 'Access denied: employee not assigned to your account' });
+    }
     const ledger = await accountingService.getEmployeeLedger(employeeId);
     return res.status(200).json(ledger);
   } catch (error) {
@@ -631,7 +635,7 @@ const ledger = async (req, res) => {
         return Boolean(l.branchId);
       }
       if (type === 'employee') {
-        return l.employeeId && l.employeeId.status === true;
+        return l.employeeId && l.employeeId.status === true && isEmployeeAllowed(req, l.employeeId._id);
       }
       if (type === 'sponsor') {
         return Boolean(l.sponsorId);
