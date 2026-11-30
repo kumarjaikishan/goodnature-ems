@@ -5,12 +5,14 @@ import { confirmDialog } from '../../../utils/confirmDialog';
 import { useNavigate, useLocation } from 'react-router-dom';
 import DataTable from '@/components/common/DataTable';
 import PageLoader from '../../../components/common/PageLoader';
+import Modalbox from '../../../components/custommodal/Modalbox';
 import Button from '@/components/ui/Button';
-import { Plus } from 'lucide-react';
+import { Plus, FileSpreadsheet } from 'lucide-react';
+import { exportJsonToExcel } from '../../../utils/excelHelper';
 import usePermission from '../../../utils/CheckPermission';
 
 import { getBookingColumns } from './components/BookingColumns';
-import { getDueColumns, getHoldColumns } from './components/DueAndHoldColumns';
+import { getDueColumns } from './components/DueAndHoldColumns';
 import DeleteBookingModal from './components/DeleteBookingModal';
 import SponsorLedgerModal from './components/SponsorLedgerModal';
 import RevisionsAuditModal from './components/RevisionsAuditModal';
@@ -27,6 +29,11 @@ const PlotReports = () => {
   const canDelete = usePermission('plot_booking', 4);
 
   const [activeTab, setActiveTab] = useState(isReportsPage ? 'dues' : 'bookings');
+  const [duePage, setDuePage] = useState(1);
+  const [dueRowsPerPage, setDueRowsPerPage] = useState(10);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportScope, setExportScope] = useState('filtered');
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     if (isReportsPage) {
@@ -254,6 +261,111 @@ const PlotReports = () => {
     );
   }, [filteredDues]);
 
+  const allDuesData = useMemo(() => (Array.isArray(data) && activeTab === 'dues' ? data : []), [data, activeTab]);
+
+  const visibleDues = useMemo(() => {
+    const startIdx = (duePage - 1) * dueRowsPerPage;
+    return filteredDues.slice(startIdx, startIdx + dueRowsPerPage);
+  }, [filteredDues, duePage, dueRowsPerPage]);
+
+  useEffect(() => {
+    setDuePage(1);
+  }, [searchTerm, schemeFilter, statusFilter]);
+
+  const handleExportDuesExcel = async (scopeToExport = exportScope) => {
+    const targetRecords =
+      scopeToExport === 'visible'
+        ? visibleDues
+        : scopeToExport === 'all'
+          ? allDuesData
+          : filteredDues;
+
+    if (!targetRecords.length) {
+      toast.info('No due records to export.');
+      return;
+    }
+
+    setExporting(true);
+    try {
+      let sumNet = 0;
+      let sumPaid = 0;
+      let sumDue = 0;
+
+      const rows = targetRecords.map((row) => {
+        const d = new Date(row.bookingDate || row.createdAt);
+        const netPayable = Number(row.netPlotValue || (row.plotValue || 0) - (row.discount || 0));
+        const paidAmt = Number(row.totalPaid || 0);
+        const dueAmt = Number(row.totalDue || row.remainingAmount || 0);
+        sumNet += netPayable;
+        sumPaid += paidAmt;
+        sumDue += dueAmt;
+
+        const totalEmis =
+          row.totalEmisCount !== undefined
+            ? row.totalEmisCount
+            : row.totalInstallmentsCount > 0
+              ? row.hasDownpayment
+                ? row.totalInstallmentsCount - 1
+                : row.totalInstallmentsCount
+              : row.tenureMonths || 0;
+        const paidEmis =
+          row.paidEmisCount !== undefined ? row.paidEmisCount : row.paidInstallmentsCount || 0;
+
+        return {
+          'Booking Date': Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN'),
+          'Booking No': row.bookingNumber || '',
+          'Plot No': row.plotId?.plotNumber || 'N/A',
+          'Customer Name': row.customerId?.name || row.customerName || 'N/A',
+          'Customer ID': row.customerId?.customerId || row.customerId?.customerCode || row.customerCode || '',
+          'Mobile': row.customerId?.mobile || row.customerMobile || '',
+          'Scheme': row.scheme === 'FULL_PAYMENT' ? 'One Time' : 'EMI Scheme',
+          'Plot Value': Number(row.plotValue || 0),
+          'Discount': Number(row.discount || 0),
+          'Net Payable': netPayable,
+          'Paid Amount': paidAmt,
+          'Due Amount': dueAmt,
+          'EMIs Paid':
+            row.scheme === 'FULL_PAYMENT'
+              ? row.dueStatus === 'COMPLETED'
+                ? '1 / 1'
+                : '0 / 1'
+              : totalEmis > 0
+                ? `${paidEmis} / ${totalEmis}`
+                : '-',
+          'Down Payment': row.hasDownpayment ? (row.downpaymentPaid ? 'Paid' : 'Due') : 'N/A',
+          'Due Status': row.dueStatus || '',
+        };
+      });
+
+      rows.push({
+        'Booking Date': 'TOTAL',
+        'Booking No': `${targetRecords.length} Records`,
+        'Plot No': '',
+        'Customer Name': '',
+        'Customer ID': '',
+        'Mobile': '',
+        'Scheme': '',
+        'Plot Value': '',
+        'Discount': '',
+        'Net Payable': sumNet,
+        'Paid Amount': sumPaid,
+        'Due Amount': sumDue,
+        'EMIs Paid': '',
+        'Down Payment': '',
+        'Due Status': '',
+      });
+
+      const dateTag = new Date().toISOString().slice(0, 10);
+      await exportJsonToExcel(rows, 'Due Report', `plot_due_report_${scopeToExport}_${dateTag}.xlsx`);
+      setExportModalOpen(false);
+      toast.success(`Exported ${targetRecords.length} due records to Excel`);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to export due report');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const customStyles = useMemo(
     () => ({
       table: {
@@ -318,36 +430,34 @@ const PlotReports = () => {
 
   const dueColumns = useMemo(() => getDueColumns({ navigate }), [navigate]);
 
-  const holdColumns = useMemo(
-    () =>
-      getHoldColumns({
-        navigate,
-        handleEditClick,
-        handleDeleteBooking,
-        deletingId,
-        getHoldHoursLeft,
-        canUpdate,
-        canDelete,
-      }),
-    [navigate, deletingId, canUpdate, canDelete]
-  );
-
   return (
     <div className="p-6 bg-slate-50 min-h-screen space-y-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">
-            {isReportsPage ? 'Plot Reports & Audits' : 'Plot Bookings & Management'}
+            {isReportsPage ? 'Plot Due Report' : 'Plot Bookings & Management'}
           </h1>
           <p className="text-slate-500 text-xs mt-0.5">
             {isReportsPage
-              ? 'Comprehensive due reports, payment schedules, and active plot holds.'
+              ? 'Comprehensive due reports and payment schedules.'
               : 'Browse, verify, and export booking schedules, collections, and liability records.'}
           </p>
         </div>
-        {canCreate && (
-          <div>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {activeTab === 'dues' && (
+            <Button
+              variant="secondary"
+              size="md"
+              startIcon={FileSpreadsheet}
+              loading={exporting}
+              disabled={loading || allDuesData.length === 0 || exporting}
+              onClick={() => setExportModalOpen(true)}
+            >
+              {exporting ? 'Exporting...' : 'Export Excel'}
+            </Button>
+          )}
+          {canCreate && (
             <Button
               variant="primary"
               size="md"
@@ -356,31 +466,9 @@ const PlotReports = () => {
             >
               New Booking
             </Button>
-          </div>
-        )}
-      </div>
-
-      {/* Tabs */}
-      {isReportsPage && (
-        <div className="flex flex-wrap border-b border-slate-200 shrink-0 gap-6">
-          {[
-            { id: 'dues', label: 'Due Report' },
-            { id: 'holds', label: 'Active Holds' },
-          ].map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setActiveTab(t.id)}
-              className={`pb-3 text-xs font-bold border-b-2 cursor-pointer transition ${
-                activeTab === t.id
-                  ? 'border-teal-700 text-teal-800'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+          )}
         </div>
-      )}
+      </div>
 
       {/* Filter Bar */}
       {!loading && (
@@ -395,6 +483,35 @@ const PlotReports = () => {
           balanceFilter={balanceFilter}
           setBalanceFilter={setBalanceFilter}
         />
+      )}
+
+      {/* Summary Cards (Due Report Grand Totals) */}
+      {!loading && activeTab === 'dues' && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Net Payable</p>
+            <p className="text-xl font-bold font-mono text-slate-900 mt-1">
+              ₹{dueTotals.netPayable.toLocaleString('en-IN')}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Across {filteredDues.length} {filteredDues.length === 1 ? 'record' : 'records'}
+            </p>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Paid Amount</p>
+            <p className="text-xl font-bold font-mono text-emerald-700 mt-1">
+              ₹{dueTotals.paid.toLocaleString('en-IN')}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Realized collections</p>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Due Amount</p>
+            <p className="text-xl font-bold font-mono text-rose-700 mt-1">
+              ₹{dueTotals.due.toLocaleString('en-IN')}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Pending balance</p>
+          </div>
+        </div>
       )}
 
       {/* Table Content */}
@@ -414,6 +531,11 @@ const PlotReports = () => {
             }
             customStyles={customStyles}
             pagination
+            onChangePage={(page) => setDuePage(page)}
+            onChangeRowsPerPage={(perPage) => {
+              setDueRowsPerPage(perPage);
+              setDuePage(1);
+            }}
             responsive
             highlightOnHover
             footerRow={() => (
@@ -459,53 +581,44 @@ const PlotReports = () => {
             }
             customStyles={customStyles}
             pagination
+            onChangePage={(page) => setDuePage(page)}
+            onChangeRowsPerPage={(perPage) => {
+              setDueRowsPerPage(perPage);
+              setDuePage(1);
+            }}
             responsive
             highlightOnHover
-            footerRow={() => (
-              <tr>
-                <td colSpan={4} className="px-3 py-2.5 text-xs font-bold text-slate-700 uppercase tracking-wide">
-                  Total ({filteredDues.length} {filteredDues.length === 1 ? 'Record' : 'Records'})
-                </td>
-                <td className="px-3 py-2.5 font-mono text-[13px] font-bold text-slate-800 whitespace-nowrap">
-                  ₹{dueTotals.netPayable.toLocaleString('en-IN')}
-                </td>
-                <td className="px-3 py-2.5 font-mono text-[13px] font-bold text-emerald-700 whitespace-nowrap">
-                  ₹{dueTotals.paid.toLocaleString('en-IN')}
-                </td>
-                <td className="px-3 py-2.5 font-mono text-[13px] font-bold text-rose-700 whitespace-nowrap">
-                  ₹{dueTotals.due.toLocaleString('en-IN')}
-                </td>
-                <td colSpan={3} />
-              </tr>
-            )}
+            footerRow={({ displayData = [] }) => {
+              const pageTotals = displayData.reduce(
+                (acc, row) => {
+                  acc.netPayable += Number(row.netPlotValue || (row.plotValue || 0) - (row.discount || 0));
+                  acc.paid += Number(row.totalPaid || 0);
+                  acc.due += Number(row.totalDue || row.remainingAmount || 0);
+                  return acc;
+                },
+                { netPayable: 0, paid: 0, due: 0 }
+              );
+              return (
+                <tr>
+                  <td colSpan={4} className="px-3 py-2.5 text-xs font-bold text-slate-700 uppercase tracking-wide">
+                    Page Total ({displayData.length} {displayData.length === 1 ? 'Record' : 'Records'})
+                  </td>
+                  <td className="px-3 py-2.5 font-mono text-[13px] font-bold text-slate-800 whitespace-nowrap">
+                    ₹{pageTotals.netPayable.toLocaleString('en-IN')}
+                  </td>
+                  <td className="px-3 py-2.5 font-mono text-[13px] font-bold text-emerald-700 whitespace-nowrap">
+                    ₹{pageTotals.paid.toLocaleString('en-IN')}
+                  </td>
+                  <td className="px-3 py-2.5 font-mono text-[13px] font-bold text-rose-700 whitespace-nowrap">
+                    ₹{pageTotals.due.toLocaleString('en-IN')}
+                  </td>
+                  <td colSpan={3} />
+                </tr>
+              );
+            }}
             noDataComponent={
               <div className="p-8 text-center text-slate-500 italic text-xs font-medium">
                 No due records match the selected filters.
-              </div>
-            }
-          />
-        )}
-
-        {activeTab === 'holds' && (
-          <DataTable
-            columns={holdColumns}
-            data={data}
-            progressPending={loading}
-            progressComponent={
-              <PageLoader
-                fullScreen={false}
-                minHeight="min-h-[220px]"
-                title="Loading Active Holds..."
-                subtitle="Synchronizing temporary plot holds and expiry countdowns"
-              />
-            }
-            customStyles={customStyles}
-            pagination
-            responsive
-            highlightOnHover
-            noDataComponent={
-              <div className="p-8 text-center text-slate-500 italic text-xs font-medium">
-                No plots currently on hold.
               </div>
             }
           />
@@ -526,6 +639,77 @@ const PlotReports = () => {
         onConfirm={handleConfirmDeleteBooking}
         deletingId={deletingId}
       />
+
+      <Modalbox
+        open={exportModalOpen}
+        onClose={() => !exporting && setExportModalOpen(false)}
+        title="Export Due Report to Excel"
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-3 text-xs text-slate-600">
+          <p>Select which records you want to include in the Excel export:</p>
+          <div className="space-y-2">
+            {[
+              {
+                id: 'visible',
+                title: 'Current Page (Visible Data)',
+                desc: `Page ${duePage} · ${visibleDues.length} ${visibleDues.length === 1 ? 'record' : 'records'}`,
+                count: visibleDues.length,
+              },
+              {
+                id: 'filtered',
+                title: 'Filtered Data',
+                desc: `Matching current search & filters · ${filteredDues.length} ${filteredDues.length === 1 ? 'record' : 'records'}`,
+                count: filteredDues.length,
+              },
+              {
+                id: 'all',
+                title: 'All Records (Total)',
+                desc: `Complete due report ignoring filters · ${allDuesData.length} ${allDuesData.length === 1 ? 'record' : 'records'}`,
+                count: allDuesData.length,
+              },
+            ].map((opt) => {
+              const selected = exportScope === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={opt.count === 0 || exporting}
+                  onClick={() => setExportScope(opt.id)}
+                  className={`w-full text-left p-3 rounded-xl border transition flex items-center justify-between cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                    selected
+                      ? 'bg-emerald-50 border-emerald-400 ring-1 ring-emerald-300'
+                      : 'bg-white border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div>
+                    <p className="font-bold text-slate-800">{opt.title}</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{opt.desc}</p>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-md font-mono font-bold text-[11px] bg-slate-100 text-slate-700">
+                    {opt.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+            <Button variant="secondary" size="sm" disabled={exporting} onClick={() => setExportModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              startIcon={FileSpreadsheet}
+              loading={exporting}
+              disabled={exporting}
+              onClick={() => handleExportDuesExcel(exportScope)}
+            >
+              {exporting ? 'Exporting...' : 'Export Excel'}
+            </Button>
+          </div>
+        </div>
+      </Modalbox>
 
       <RevisionsAuditModal
         booking={selectedRevisionsBooking}

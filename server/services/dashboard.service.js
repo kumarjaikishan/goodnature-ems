@@ -168,77 +168,159 @@ class DashboardService {
   /**
    * 1. TOTAL INCOME
    * Sub-breakdowns:
-   * - Down Payment: PlotReceipt with receiptType in ['BOOKING', 'DOWNPAYMENT']
-   * - EMI Payment: PlotReceipt with receiptType = 'INSTALLMENT'
-   * - Voucher Receipt: Entry with source in ['receipt', 'voucher'] and credit > 0
+   * - Down Payment (Plot DP): PlotReceipt with receiptType in ['BOOKING', 'DOWNPAYMENT', 'FULL_PAYMENT']
+   * - EMI Payment (Plot EMI): PlotReceipt with receiptType = 'INSTALLMENT'
+   * - Investment DP: Approved InvestmentReceipt for FD accounts
+   * - Investment EMI: Approved InvestmentReceipt for RD accounts
    */
   async getTotalIncome(scope, dateRange, requestedBranchId, subFilter = 'all', page = 1, limit = 10) {
     const { start, end } = dateRange;
     const branchFilter = this.buildBranchFilter(scope, requestedBranchId, 'branchId');
 
-    // Base receipt match
+    // Base plot receipt match (only realized/approved receipts)
     const receiptMatch = {
       createdAt: { $gte: start, $lte: end },
-      status: { $ne: 'REJECTED' },
+      status: { $nin: ['PENDING', 'REJECTED', 'CANCELLED'] },
       ...branchFilter
     };
 
     if (scope.isCashier) {
       receiptMatch.createdBy = scope.userObjectId;
     } else if (scope.isPromoter || scope.isBroker) {
-      // Find bookings belonging to this promoter/broker
       const bookingIds = await PlotBooking.find({ sponsorId: scope.userObjectId }).distinct('_id');
       receiptMatch.bookingId = { $in: bookingIds };
     }
 
-    // 1. Down Payment Aggregate
-    const dpAgg = await PlotReceipt.aggregate([
-      { $match: { ...receiptMatch, receiptType: { $in: ['BOOKING', 'DOWNPAYMENT', 'FULL_PAYMENT'] } } },
-      { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } }
+    // Base investment booking collection match (PlotProductBooking.collections, realized/approved only)
+    const invBookingMatch = {
+      status: { $ne: 'CANCELLED' },
+      ...branchFilter
+    };
+    if (scope.isPromoter || scope.isBroker) {
+      invBookingMatch.sponsorId = scope.userObjectId;
+    }
+
+    const invColMatch = {
+      'collections.status': { $nin: ['PENDING', 'REJECTED', 'CANCELLED'] },
+      $expr: {
+        $and: [
+          { $gte: [{ $ifNull: ['$collections.paymentDate', '$collections.createdAt'] }, start] },
+          { $lte: [{ $ifNull: ['$collections.paymentDate', '$collections.createdAt'] }, end] }
+        ]
+      }
+    };
+    if (scope.isCashier) {
+      invColMatch['collections.collectedById'] = scope.userObjectId;
+    }
+
+    const dpTypes = ['DOWNPAYMENT', 'FULL_PAYMENT', 'BOOKING'];
+
+    // 1. Plot & Investment Aggregates
+    const [dpAgg, emiAgg, invAgg] = await Promise.all([
+      PlotReceipt.aggregate([
+        { $match: { ...receiptMatch, receiptType: { $in: dpTypes } } },
+        { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } }
+      ]),
+      PlotReceipt.aggregate([
+        { $match: { ...receiptMatch, receiptType: 'INSTALLMENT' } },
+        { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } }
+      ]),
+      PlotProductBooking.aggregate([
+        { $match: invBookingMatch },
+        { $unwind: '$collections' },
+        { $match: invColMatch },
+        {
+          $group: {
+            _id: {
+              $cond: [
+                { $in: ['$collections.receiptType', dpTypes] },
+                'INVESTMENT_DP',
+                'INVESTMENT_EMI'
+              ]
+            },
+            total: { $sum: '$collections.amountPaid' },
+            count: { $sum: 1 }
+          }
+        }
+      ])
     ]);
+
     const downPaymentTotal = dpAgg[0]?.total || 0;
     const downPaymentCount = dpAgg[0]?.count || 0;
-
-    // 2. EMI Payment Aggregate
-    const emiAgg = await PlotReceipt.aggregate([
-      { $match: { ...receiptMatch, receiptType: 'INSTALLMENT' } },
-      { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } }
-    ]);
     const emiPaymentTotal = emiAgg[0]?.total || 0;
     const emiPaymentCount = emiAgg[0]?.count || 0;
 
-    // 3. Voucher Receipt Aggregate (Manual credit vouchers / credit entries)
-    let voucherReceiptTotal = 0;
-    let voucherReceiptCount = 0;
-    if (!scope.isPromoter && !scope.isBroker) {
-      const voucherMatch = {
-        date: { $gte: start, $lte: end },
-        status: { $in: ['APPROVED', 'PAID', 'PARTIALLY_PAID'] },
-        type: 'RECEIPT', // Only actual income receipt vouchers, never payment disbursements
-        ...branchFilter
-      };
-      if (scope.isCashier) {
-        voucherMatch.createdBy = scope.userObjectId;
-      }
+    const invDp = invAgg.find(x => x._id === 'INVESTMENT_DP');
+    const invEmi = invAgg.find(x => x._id === 'INVESTMENT_EMI');
+    const investmentDpTotal = invDp?.total || 0;
+    const investmentDpCount = invDp?.count || 0;
+    const investmentEmiTotal = invEmi?.total || 0;
+    const investmentEmiCount = invEmi?.count || 0;
 
-      const vAgg = await Voucher.aggregate([
-        { $match: voucherMatch },
-        { $unwind: '$entries' },
-        { $match: { 'entries.type': 'CREDIT' } },
-        { $group: { _id: null, total: { $sum: '$entries.amount' }, count: { $sum: 1 } } }
+    const totalIncome = downPaymentTotal + emiPaymentTotal + investmentDpTotal + investmentEmiTotal;
+
+    const fetchInvCollectionRows = async (typeFilter, rowLimit) => {
+      const typeCond =
+        typeFilter === 'investment_dp'
+          ? { 'collections.receiptType': { $in: dpTypes } }
+          : typeFilter === 'investment_emi'
+            ? { 'collections.receiptType': { $nin: dpTypes } }
+            : {};
+
+      const rows = await PlotProductBooking.aggregate([
+        { $match: invBookingMatch },
+        { $unwind: '$collections' },
+        { $match: { ...invColMatch, ...typeCond } },
+        {
+          $addFields: {
+            colDate: { $ifNull: ['$collections.paymentDate', '$collections.createdAt'] }
+          }
+        },
+        { $sort: { colDate: -1 } },
+        { $limit: rowLimit },
+        {
+          $lookup: {
+            from: 'branches',
+            localField: 'branchId',
+            foreignField: '_id',
+            as: 'branchDoc'
+          }
+        },
+        {
+          $lookup: {
+            from: 'users',
+            localField: 'collections.collectedById',
+            foreignField: '_id',
+            as: 'collectorDoc'
+          }
+        },
+        {
+          $project: {
+            _id: '$collections._id',
+            receiptNumber: '$collections.receiptNumber',
+            amount: '$collections.amountPaid',
+            receiptType: {
+              $cond: [
+                { $in: ['$collections.receiptType', dpTypes] },
+                'INVESTMENT_DP',
+                'INVESTMENT_EMI'
+              ]
+            },
+            createdAt: '$colDate',
+            branchId: { name: { $ifNull: [{ $arrayElemAt: ['$branchDoc.name', 0] }, '$bookingNumber'] } },
+            createdBy: { name: { $ifNull: [{ $arrayElemAt: ['$collectorDoc.name', 0] }, 'System'] } }
+          }
+        }
       ]);
-      voucherReceiptTotal = vAgg[0]?.total || 0;
-      voucherReceiptCount = vAgg[0]?.count || 0;
-    }
-
-    const totalIncome = downPaymentTotal + emiPaymentTotal + voucherReceiptTotal;
+      return rows;
+    };
 
     // Fetch detailed items if paginated
     let detailedRecords = [];
     let totalRecords = 0;
 
     if (subFilter === 'down_payment' || subFilter === 'emi') {
-      const rType = subFilter === 'down_payment' ? { $in: ['BOOKING', 'DOWNPAYMENT', 'FULL_PAYMENT'] } : 'INSTALLMENT';
+      const rType = subFilter === 'down_payment' ? { $in: dpTypes } : 'INSTALLMENT';
       const q = { ...receiptMatch, receiptType: rType };
       totalRecords = await PlotReceipt.countDocuments(q);
       detailedRecords = await PlotReceipt.find(q)
@@ -249,33 +331,27 @@ class DashboardService {
         .skip((page - 1) * limit)
         .limit(limit)
         .lean();
-    } else if (subFilter === 'voucher_receipt') {
-      const vMatch = {
-        date: { $gte: start, $lte: end },
-        status: { $in: ['APPROVED', 'PAID', 'PARTIALLY_PAID'] },
-        type: 'RECEIPT',
-        ...branchFilter
-      };
-      if (scope.isCashier) vMatch.createdBy = scope.userObjectId;
-      totalRecords = await Voucher.countDocuments(vMatch);
-      detailedRecords = await Voucher.find(vMatch)
-        .populate('branchId', 'name')
-        .populate('createdBy', 'name')
-        .sort({ date: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .lean();
+    } else if (subFilter === 'investment_dp' || subFilter === 'investment_emi') {
+      totalRecords = subFilter === 'investment_dp' ? investmentDpCount : investmentEmiCount;
+      const allUpToPage = await fetchInvCollectionRows(subFilter, page * limit);
+      detailedRecords = allUpToPage.slice((page - 1) * limit, page * limit);
     } else {
-      // Default: show latest combined receipts
-      totalRecords = downPaymentCount + emiPaymentCount;
-      detailedRecords = await PlotReceipt.find(receiptMatch)
-        .populate('bookingId', 'bookingNumber customerId plotId scheme')
-        .populate('branchId', 'name')
-        .populate('createdBy', 'name')
-        .sort({ createdAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .lean();
+      // Default: show latest combined plot + investment booking collections
+      totalRecords = downPaymentCount + emiPaymentCount + investmentDpCount + investmentEmiCount;
+      const [plotDocs, invDocs] = await Promise.all([
+        PlotReceipt.find(receiptMatch)
+          .populate('bookingId', 'bookingNumber customerId plotId scheme')
+          .populate('branchId', 'name')
+          .populate('createdBy', 'name')
+          .sort({ createdAt: -1 })
+          .limit(page * limit)
+          .lean(),
+        fetchInvCollectionRows('all', page * limit)
+      ]);
+
+      detailedRecords = [...plotDocs, ...invDocs]
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+        .slice((page - 1) * limit, page * limit);
     }
 
     return {
@@ -283,7 +359,8 @@ class DashboardService {
       breakdown: {
         downPayment: { amount: downPaymentTotal, count: downPaymentCount },
         emiPayment: { amount: emiPaymentTotal, count: emiPaymentCount },
-        voucherReceipt: { amount: voucherReceiptTotal, count: voucherReceiptCount }
+        investmentDp: { amount: investmentDpTotal, count: investmentDpCount },
+        investmentEmi: { amount: investmentEmiTotal, count: investmentEmiCount }
       },
       records: detailedRecords,
       pagination: { page, limit, total: totalRecords }
@@ -434,7 +511,7 @@ class DashboardService {
         .limit(limit)
         .lean();
     } else if (subFilter === 'refund') {
-      const q = { status: 'CANCELLED', updatedAt: { $gte: start, $lte: end } };
+      const q = { status: 'CANCELLED', updatedAt: { $gte: start, $lte: end }, ...branchFilter };
       totalRecords = await PlotBooking.countDocuments(q);
       detailedRecords = await PlotBooking.find(q)
         .populate('customerId', 'name mobile')
@@ -455,8 +532,8 @@ class DashboardService {
         .lean();
     } else {
       totalRecords = voucherExpenseCount + salaryCount;
-      // Return combined summary vouchers
-      const q = { date: { $gte: start, $lte: end }, status: { $in: ['APPROVED', 'PAID', 'PARTIALLY_PAID'] }, ...branchFilter };
+      // Return combined summary expense vouchers (exclude RECEIPT vouchers)
+      const q = { date: { $gte: start, $lte: end }, status: { $in: ['APPROVED', 'PAID', 'PARTIALLY_PAID'] }, type: { $ne: 'RECEIPT' }, ...branchFilter };
       if (scope.isCashier) q.createdBy = scope.userObjectId;
       detailedRecords = await Voucher.find(q)
         .populate('branchId', 'name')
@@ -599,9 +676,15 @@ class DashboardService {
       promoterMatch.$or = [{ _id: scope.userObjectId }, { sponsorId: scope.userObjectId }];
     }
 
-    // Rank Filter
-    if (rankFilter === 'partner') {
-      promoterMatch.$or = [{ sponsorId: null }, { sponsorId: { $exists: false } }];
+    // Rank Filter (preserve promoter $or via $and instead of overwriting)
+    const rankOr = rankFilter === 'partner' ? [{ sponsorId: null }, { sponsorId: { $exists: false } }] : null;
+    if (rankOr) {
+      if (promoterMatch.$or) {
+        promoterMatch.$and = [{ $or: promoterMatch.$or }, { $or: rankOr }];
+        delete promoterMatch.$or;
+      } else {
+        promoterMatch.$or = rankOr;
+      }
     } else if (rankFilter === 'associate') {
       promoterMatch.sponsorId = { $ne: null, $exists: true };
     }
@@ -699,43 +782,57 @@ class DashboardService {
       }
     }
 
-    const totalRecords = await Ledger.countDocuments(ledgerMatch);
-    const ledgers = await Ledger.find(ledgerMatch)
+    const allMatchingLedgers = await Ledger.find(ledgerMatch)
       .populate('assignedUserId', 'name')
       .sort({ ledgerType: 1, name: 1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
       .lean();
+    const totalRecords = allMatchingLedgers.length;
+    const ledgers = allMatchingLedgers.slice((page - 1) * limit, page * limit);
 
-    // Compute period debit & credit turnover for these ledgers
-    const ledgerIds = ledgers.map(l => l._id);
-    const entryStats = await Entry.aggregate([
-      {
-        $match: {
-          ledgerId: { $in: ledgerIds },
-          date: { $gte: start, $lte: end },
-          status: 'active'
-        }
-      },
-      {
-        $group: {
-          _id: '$ledgerId',
-          totalDebit: { $sum: '$debit' },
-          totalCredit: { $sum: '$credit' }
-        }
-      }
+    // Compute authoritative netBalance across ALL matching ledgers (matching Treasury / BankLedgersPage)
+    const allLedgerIds = allMatchingLedgers.map(l => l._id);
+    const [latestEntries, entryStats] = await Promise.all([
+      allLedgerIds.length > 0
+        ? Entry.aggregate([
+            { $match: { ledgerId: { $in: allLedgerIds } } },
+            { $sort: { date: -1, createdAt: -1, _id: -1 } },
+            { $group: { _id: '$ledgerId', balance: { $first: '$balance' } } }
+          ], { allowDiskUse: true })
+        : [],
+      allLedgerIds.length > 0
+        ? Entry.aggregate([
+            {
+              $match: {
+                ledgerId: { $in: allLedgerIds },
+                date: { $gte: start, $lte: end },
+                status: 'active'
+              }
+            },
+            {
+              $group: {
+                _id: '$ledgerId',
+                totalDebit: { $sum: '$debit' },
+                totalCredit: { $sum: '$credit' }
+              }
+            }
+          ])
+        : []
     ]);
 
-    const statsMap = new Map();
-    entryStats.forEach(s => {
-      statsMap.set(s._id.toString(), s);
-    });
+    const balanceMap = new Map(latestEntries.map(e => [e._id.toString(), e.balance]));
+    const statsMap = new Map(entryStats.map(s => [s._id.toString(), s]));
 
     let totalLiquidBalance = 0;
-    const enrichedLedgers = ledgers.map(l => {
-      const stats = statsMap.get(l._id.toString()) || { totalDebit: 0, totalCredit: 0 };
-      const currentBalance = (l.advance || 0) + (stats.totalCredit - stats.totalDebit);
+    allMatchingLedgers.forEach(l => {
+      const lid = l._id.toString();
+      const currentBalance = balanceMap.has(lid) ? balanceMap.get(lid) : (l.advance || 0);
       totalLiquidBalance += currentBalance;
+    });
+
+    const enrichedLedgers = ledgers.map(l => {
+      const lid = l._id.toString();
+      const stats = statsMap.get(lid) || { totalDebit: 0, totalCredit: 0 };
+      const currentBalance = balanceMap.has(lid) ? balanceMap.get(lid) : (l.advance || 0);
       return {
         ...l,
         periodDebit: stats.totalDebit,

@@ -1,5 +1,6 @@
 const Plot = require('../../models/Plot');
 const PlotBooking = require('../../models/PlotBooking');
+const PlotProductBooking = require('../../models/PlotProductBooking');
 const PlotPayment = require('../../models/PlotPayment');
 const PlotReceipt = require('../../models/PlotReceipt');
 const PlotSponsorCommission = require('../../models/PlotSponsorCommission');
@@ -12,7 +13,7 @@ const plotDeveloperService = require('./plotDeveloper.service');
 
 class PlotReportService {
   async getDashboardStats() {
-    const [plotStats, bookingStats, collectionStats] = await Promise.all([
+    const [plotStats, bookingStats, collectionStats, invBookingStats, invCollectionStats] = await Promise.all([
       Plot.aggregate([
         {
           $group: {
@@ -34,12 +35,95 @@ class PlotReportService {
           },
         },
       ]),
-      PlotPayment.aggregate([
-        { $match: { status: 'active' } },
+      PlotReceipt.aggregate([
+        { $match: { status: { $nin: ['PENDING', 'REJECTED', 'CANCELLED'] } } },
+        {
+          $lookup: {
+            from: 'plotbookings',
+            localField: 'bookingId',
+            foreignField: '_id',
+            as: 'booking',
+          },
+        },
+        { $unwind: '$booking' },
+        { $match: { 'booking.status': { $ne: 'CANCELLED' } } },
         {
           $group: {
             _id: null,
             totalCollection: { $sum: '$amount' },
+          },
+        },
+      ]),
+      PlotProductBooking.aggregate([
+        {
+          $group: {
+            _id: null,
+            activeBookings: { $sum: { $cond: [{ $eq: ['$status', 'ACTIVE'] }, 1, 0] } },
+            completedBookings: { $sum: { $cond: [{ $eq: ['$status', 'COMPLETED'] }, 1, 0] } },
+            cancelledBookings: { $sum: { $cond: [{ $eq: ['$status', 'CANCELLED'] }, 1, 0] } },
+            fullPaymentCount: {
+              $sum: {
+                $cond: [
+                  { $and: [{ $ne: ['$status', 'CANCELLED'] }, { $eq: ['$paymentType', 'FULL_PAYMENT'] }] },
+                  1,
+                  0,
+                ],
+              },
+            },
+            emiPlanCount: {
+              $sum: {
+                $cond: [
+                  { $and: [{ $ne: ['$status', 'CANCELLED'] }, { $eq: ['$paymentType', 'MONTHLY_INSTALLMENT'] }] },
+                  1,
+                  0,
+                ],
+              },
+            },
+            totalValue: { $sum: { $cond: [{ $ne: ['$status', 'CANCELLED'] }, '$totalAmount', 0] } },
+            totalPaid: { $sum: { $cond: [{ $ne: ['$status', 'CANCELLED'] }, '$totalPaid', 0] } },
+            remainingAmount: { $sum: { $cond: [{ $ne: ['$status', 'CANCELLED'] }, '$remainingAmount', 0] } },
+          },
+        },
+      ]),
+      PlotProductBooking.aggregate([
+        { $match: { status: { $ne: 'CANCELLED' } } },
+        { $unwind: { path: '$collections', preserveNullAndEmptyArrays: false } },
+        {
+          $group: {
+            _id: null,
+            dpCollected: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $ne: ['$collections.status', 'PENDING'] },
+                      { $ne: ['$collections.status', 'REJECTED'] },
+                      { $in: ['$collections.receiptType', ['DOWNPAYMENT', 'FULL_PAYMENT', 'BOOKING']] },
+                    ],
+                  },
+                  '$collections.amountPaid',
+                  0,
+                ],
+              },
+            },
+            emiCollected: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $ne: ['$collections.status', 'PENDING'] },
+                      { $ne: ['$collections.status', 'REJECTED'] },
+                      { $not: [{ $in: ['$collections.receiptType', ['DOWNPAYMENT', 'FULL_PAYMENT', 'BOOKING']] }] },
+                    ],
+                  },
+                  '$collections.amountPaid',
+                  0,
+                ],
+              },
+            },
+            pendingApprovals: {
+              $sum: { $cond: [{ $eq: ['$collections.status', 'PENDING'] }, 1, 0] },
+            },
           },
         },
       ]),
@@ -52,11 +136,29 @@ class PlotReportService {
 
     const bookings = bookingStats[0] || { totalValue: 0, totalDiscount: 0, bookingAmount: 0, remainingAmount: 0, count: 0 };
     const collections = collectionStats[0] || { totalCollection: 0 };
+    const invSummary = invBookingStats[0] || {
+      activeBookings: 0,
+      completedBookings: 0,
+      cancelledBookings: 0,
+      fullPaymentCount: 0,
+      emiPlanCount: 0,
+      totalValue: 0,
+      totalPaid: 0,
+      remainingAmount: 0,
+    };
+    const invCols = invCollectionStats[0] || { dpCollected: 0, emiCollected: 0, pendingApprovals: 0 };
 
     return {
       plots,
       bookings,
       collections,
+      investmentBookings: {
+        ...invSummary,
+        totalCollected: invCols.dpCollected + invCols.emiCollected,
+        dpCollected: invCols.dpCollected,
+        emiCollected: invCols.emiCollected,
+        pendingApprovals: invCols.pendingApprovals,
+      },
     };
   }
 
@@ -188,7 +290,7 @@ class PlotReportService {
         })
         .sort({ dueDate: 1 });
     } else if (type === 'dues') {
-      const bookings = await PlotBooking.find({ status: { $ne: 'HOLD' } })
+      const bookings = await PlotBooking.find({ status: { $nin: ['HOLD', 'CANCELLED'] } })
         .populate('customerId', 'name customerId customerCode mobile')
         .populate('sponsorId', 'name customerId')
         .populate('plotId', 'plotNumber plotSize plotType')

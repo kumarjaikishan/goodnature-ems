@@ -27,9 +27,7 @@ export const DashboardKpiCards = ({
 }) => {
   const {
     totalIncome = 0,
-    incomeBreakdown = {},
     totalExpense = 0,
-    expenseBreakdown = {},
     customers = {},
     promoters = {},
     liquidLedger = {},
@@ -43,16 +41,12 @@ export const DashboardKpiCards = ({
       id: 'income',
       title: '1. Total Income',
       value: fmt(totalIncome),
-      subtext: 'Revenue from plot bookings & collections',
+      subtext: 'Revenue from plot & investment collections',
       icon: TrendingUp,
       color: 'emerald',
       borderColor: 'hover:border-emerald-500',
       tagColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-      subFilters: [
-        { id: 'down_payment', label: 'Down Payment', value: fmt(incomeBreakdown.downPayment?.amount) },
-        { id: 'emi', label: 'EMI Payment', value: fmt(incomeBreakdown.emiPayment?.amount) },
-        { id: 'voucher_receipt', label: 'Voucher Receipt', value: fmt(incomeBreakdown.voucherReceipt?.amount) },
-      ]
+      subFilters: []
     },
 
     // 2. Total Expense
@@ -65,13 +59,7 @@ export const DashboardKpiCards = ({
       color: 'rose',
       borderColor: 'hover:border-rose-500',
       tagColor: 'bg-rose-50 text-rose-800 border-rose-200',
-      subFilters: [
-        { id: 'salary', label: 'Salary', value: fmt(expenseBreakdown.salary?.amount) },
-        { id: 'voucher_expense', label: 'Voucher Expense', value: fmt(expenseBreakdown.voucherExpense?.amount) },
-        { id: 'incentive', label: 'Incentives', value: fmt(expenseBreakdown.incentivePayment?.amount) },
-        { id: 'refund', label: 'Refunds', value: fmt(expenseBreakdown.customerRefund?.amount) },
-        { id: 'seller_payment', label: 'Seller Pay', value: fmt(expenseBreakdown.sellerPayment?.amount) },
-      ]
+      subFilters: []
     },
 
     // 3. All Customer
@@ -84,11 +72,7 @@ export const DashboardKpiCards = ({
       color: 'teal',
       borderColor: 'hover:border-teal-500',
       tagColor: 'bg-teal-50 text-teal-800 border-teal-200',
-      subFilters: [
-        { id: 'FULL_PAYMENT', label: 'Full Payment', value: fmtNum(customers.FULL_PAYMENT) },
-        { id: 'MONTHLY_INSTALLMENT', label: 'EMI Plan', value: fmtNum(customers.MONTHLY_INSTALLMENT) },
-        { id: 'PLOT_PRODUCT', label: 'Plot Product', value: fmtNum(customers.PLOT_PRODUCT) },
-      ]
+      subFilters: []
     },
 
     // 4. All Promoters
@@ -101,10 +85,7 @@ export const DashboardKpiCards = ({
       color: 'amber',
       borderColor: 'hover:border-amber-500',
       tagColor: 'bg-amber-50 text-amber-800 border-amber-200',
-      subFilters: [
-        { id: 'partner', label: 'Partners', value: fmtNum(promoters.partner) },
-        { id: 'associate', label: 'Associates', value: fmtNum(promoters.associate) },
-      ]
+      subFilters: []
     },
 
     // 5. Account Ledger
@@ -117,9 +98,7 @@ export const DashboardKpiCards = ({
       color: 'sky',
       borderColor: 'hover:border-sky-500',
       tagColor: 'bg-sky-50 text-sky-800 border-sky-200',
-      subFilters: [
-        { id: 'all', label: 'All Banks', value: `${fmtNum(liquidLedger.totalAccounts)} Acc` },
-      ]
+      subFilters: []
     },
 
     // 6. All Seller
@@ -132,9 +111,7 @@ export const DashboardKpiCards = ({
       color: 'violet',
       borderColor: 'hover:border-violet-500',
       tagColor: 'bg-violet-50 text-violet-800 border-violet-200',
-      subFilters: [
-        { id: 'all', label: 'Filter by Plot No', value: `${fmtNum(sellers.totalAgreements)} Land Parcels` },
-      ]
+      subFilters: []
     },
 
     // 14. All Employee
@@ -147,9 +124,7 @@ export const DashboardKpiCards = ({
       color: 'slate',
       borderColor: 'hover:border-slate-500',
       tagColor: 'bg-slate-100 text-slate-800 border-slate-200',
-      subFilters: [
-        { id: 'all', label: 'Filter by Branch', value: `${fmtNum(employees.branchStats?.length || 0)} Branches` },
-      ]
+      subFilters: []
     },
   ];
 

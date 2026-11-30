@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Search,
@@ -23,6 +24,41 @@ const fmt = (n) =>
     ? '\u20B9' + Math.round(n).toLocaleString('en-IN')
     : '\u20B90';
 
+const getTabCount = (section, optId, data) => {
+  if (!data) return null;
+  if (section === 'promoters' && data.counts) {
+    if (optId === 'all') return data.counts.total;
+    if (optId === 'partner') return data.counts.partner;
+    if (optId === 'associate') return data.counts.associate;
+  }
+  if (section === 'customers' && data.counts) {
+    if (optId === 'all') return data.counts.total;
+    return data.counts[optId] ?? null;
+  }
+  if (section === 'income' && data.breakdown) {
+    const b = data.breakdown;
+    if (optId === 'all') {
+      return (b.downPayment?.count || 0) + (b.emiPayment?.count || 0) + (b.investmentDp?.count || 0) + (b.investmentEmi?.count || 0);
+    }
+    if (optId === 'down_payment') return b.downPayment?.count;
+    if (optId === 'emi') return b.emiPayment?.count;
+    if (optId === 'investment_dp') return b.investmentDp?.count;
+    if (optId === 'investment_emi') return b.investmentEmi?.count;
+  }
+  if (section === 'expense' && data.breakdown) {
+    const b = data.breakdown;
+    if (optId === 'all') {
+      return (b.salary?.count || 0) + (b.voucherExpense?.count || 0) + (b.incentivePayment?.count || 0) + (b.customerRefund?.count || 0) + (b.sellerPayment?.count || 0);
+    }
+    if (optId === 'salary') return b.salary?.count;
+    if (optId === 'voucher_expense') return b.voucherExpense?.count;
+    if (optId === 'incentive') return b.incentivePayment?.count;
+    if (optId === 'refund') return b.customerRefund?.count;
+    if (optId === 'seller_payment') return b.sellerPayment?.count;
+  }
+  return null;
+};
+
 const SECTION_METAS = {
   income: {
     title: '1. Total Income Details',
@@ -30,9 +66,10 @@ const SECTION_METAS = {
     color: 'emerald',
     subFilterOptions: [
       { id: 'all', label: 'All Income' },
-      { id: 'down_payment', label: 'Down Payment' },
-      { id: 'emi', label: 'EMI Payment' },
-      { id: 'voucher_receipt', label: 'Voucher Receipt' },
+      { id: 'down_payment', label: 'Plot DP' },
+      { id: 'emi', label: 'Plot EMI' },
+      { id: 'investment_dp', label: 'Investment DP' },
+      { id: 'investment_emi', label: 'Investment EMI' },
     ]
   },
   expense: {
@@ -158,8 +195,8 @@ export const DashboardSectionModal = ({
   const pagination = sectionData?.pagination || { page: 1, limit: 12, total: 0 };
   const totalPages = Math.ceil(pagination.total / pagination.limit) || 1;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+  return createPortal(
+    <div className="fixed inset-0 !m-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
       <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
@@ -192,6 +229,7 @@ export const DashboardSectionModal = ({
               <div className="flex items-center gap-1.5 flex-wrap">
                 {meta.subFilterOptions.map((opt) => {
                   const active = subFilter === opt.id;
+                  const tabCount = getTabCount(section, opt.id, sectionData);
                   return (
                     <button
                       key={opt.id}
@@ -200,13 +238,18 @@ export const DashboardSectionModal = ({
                         setSubFilter(opt.id);
                         setPage(1);
                       }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                         active
                           ? 'bg-teal-700 text-white shadow-xs'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       }`}
                     >
-                      {opt.label}
+                      <span>{opt.label}</span>
+                      {tabCount !== null && tabCount !== undefined && (
+                        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${active ? 'bg-teal-800 text-teal-50' : 'bg-white text-slate-700'}`}>
+                          {tabCount}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -525,6 +568,7 @@ export const DashboardSectionModal = ({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

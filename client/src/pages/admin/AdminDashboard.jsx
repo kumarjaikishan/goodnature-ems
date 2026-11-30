@@ -20,8 +20,6 @@ import {
   HiOutlineArrowTrendingUp,
   HiOutlineBanknotes,
   HiOutlineExclamationCircle,
-  HiOutlineTag,
-  HiOutlineReceiptPercent,
   HiOutlineCalendarDays,
   HiOutlineUser,
   HiOutlineArrowsRightLeft,
@@ -93,7 +91,7 @@ const Section = ({ icon: Icon, title, action, onAction, children, accent = 'whit
         </div>
         {action && (
           <button onClick={onAction}
-            className="flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800 transition-colors">
+            className="flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800 transition-colors cursor-pointer">
             {action} <HiMiniArrowRight className="w-3.5 h-3.5" />
           </button>
         )}
@@ -182,7 +180,6 @@ const AdminDashboard = () => {
 
   // -- State ---------------------------------------------------------
   const [plotStats, setPlotStats] = useState(null);
-  const [investStats, setInvestStats] = useState(null);
   const [loading, setLoading] = useState(true);
 
   // Executive Dashboard Filters State
@@ -245,10 +242,8 @@ const AdminDashboard = () => {
         apiClient({ url: 'getemployee' }),
         apiClient({ url: 'attandence/list', params: { date: dayjs().format('YYYY-MM-DD') } }),
       ];
-      const doPlots = showPlots;
-      const doInvest = showInvestment;
+      const doPlots = showPlots || showInvestment;
       if (doPlots) requests.push(api.get('/plots/dashboard/stats'));
-      if (doInvest) requests.push(api.get('/investments/dashboard-stats'));
 
       const results = await Promise.allSettled(requests);
       const [empRes, attRes, ...rest] = results;
@@ -261,15 +256,8 @@ const AdminDashboard = () => {
       if (attRes.status === 'fulfilled' && Array.isArray(attRes.value?.data))
         dispatch(updateAttendance(attRes.value.data));
 
-      let idx = 0;
-      if (doPlots && rest[idx]) {
-        if (rest[idx].status === 'fulfilled')
-          setPlotStats(rest[idx].value?.data?.data || rest[idx].value?.data || null);
-        idx++;
-      }
-      if (doInvest && rest[idx]) {
-        if (rest[idx].status === 'fulfilled')
-          setInvestStats(rest[idx].value?.data?.data || rest[idx].value?.data || null);
+      if (doPlots && rest[0]?.status === 'fulfilled') {
+        setPlotStats(rest[0].value?.data?.data || rest[0].value?.data || null);
       }
       setLoading(false);
     };
@@ -305,7 +293,7 @@ const AdminDashboard = () => {
   const plots = plotStats?.plots || {};
   const bookings = plotStats?.bookings || {};
   const collections = plotStats?.collections || {};
-  const inv = investStats || {};
+  const inv = plotStats?.investmentBookings || {};
 
   // -- Branch label for manager --------------------------------------
   const managerBranchNames = useMemo(() => {
@@ -383,9 +371,10 @@ const AdminDashboard = () => {
       {showPlots && (
         <Section icon={HiOutlineBuildingOffice2} title="Plot Booking"
           action="View Reports" onAction={() => navigate('/dashboard/plots/reports')}>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
-            <KPICard icon={HiOutlineCurrencyRupee} label="Gross Sales Value"
-              value={fmt(bookings.totalValue)} sub={`${fmtNum(bookings.count)} active bookings`}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
+            <KPICard icon={HiOutlineCurrencyRupee} label="Net Sale Value"
+              value={fmt(bookings.netValue ?? ((bookings.totalValue || 0) - (bookings.totalDiscount || 0)))}
+              sub={`${fmtNum(bookings.count)} active bookings`}
               color="teal" onClick={() => navigate('/dashboard/plots/reports')} />
             <KPICard icon={HiOutlineBanknotes} label="Collected Funds"
               value={fmt(collections.totalCollection)} sub="Total receipts received"
@@ -394,8 +383,6 @@ const AdminDashboard = () => {
               value={fmt(bookings.remainingAmount)} sub="Pending receivables"
               color="amber" highlight={bookings.remainingAmount > 0}
               onClick={() => navigate('/dashboard/plots/collections/emi')} />
-            <KPICard icon={HiOutlineTag} label="Total Discounts"
-              value={fmt(bookings.totalDiscount)} sub="Applied across all bookings" color="rose" />
           </div>
           <div>
             <p className="text-[0.68rem] font-bold text-slate-400 uppercase tracking-wider mb-2">Inventory Status</p>
@@ -410,60 +397,29 @@ const AdminDashboard = () => {
         </Section>
       )}
 
-      {/* -- SECTION 2: Investment - visible if has investment perm --- */}
+      {/* -- SECTION 2: Investment Booking (Plot Sale) ---------------- */}
       {showInvestment && (
-        <Section icon={HiOutlineArrowTrendingUp} title="Investment">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
-            <KPICard icon={HiOutlineUsers} label="Active Accounts"
-              value={fmtNum(inv.activeAccounts)}
-              sub={`RD: ${fmtNum(inv.rdAccounts)}  -  FD: ${fmtNum(inv.fdAccounts)}`} color="teal" />
-            <KPICard icon={HiOutlineBanknotes} label="Total Collected"
-              value={fmt(inv.totalCollection)} sub="RD + FD receipts" color="emerald" />
-            <KPICard icon={HiOutlineCheckBadge} label="Matured Accounts"
-              value={fmtNum(inv.maturedAccounts)}
-              sub={`${fmtNum(inv.prematureClosedAccounts)} premature closed`} color="sky" />
-            <KPICard icon={HiOutlineClock} label="Pending Approvals"
-              value={fmtNum(inv.pendingApprovals)} sub="Receipts awaiting approval"
+        <Section icon={HiOutlineArrowTrendingUp} title="Investment Booking"
+          action="View Bookings" onAction={() => navigate('/dashboard/plots/investment-booking')}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+            <KPICard icon={HiOutlineUsers} label="Active Bookings"
+              value={fmtNum(inv.activeBookings)}
+              sub={`Full Payment: ${fmtNum(inv.fullPaymentCount)} · EMI Plan: ${fmtNum(inv.emiPlanCount)}`}
+              color="teal" onClick={() => navigate('/dashboard/plots/investment-booking')} />
+            <KPICard icon={HiOutlineCurrencyRupee} label="Total Booking Value"
+              value={fmt(inv.totalValue)}
+              sub={`Completed: ${fmtNum(inv.completedBookings)} · Cancelled: ${fmtNum(inv.cancelledBookings)}`}
+              color="sky" onClick={() => navigate('/dashboard/plots/investment-booking')} />
+            <KPICard icon={HiOutlineBanknotes} label="Collected Funds"
+              value={fmt(inv.totalCollected)}
+              sub={`DP: ${fmt(inv.dpCollected)} · EMI: ${fmt(inv.emiCollected)}`}
+              color="emerald" onClick={() => navigate('/dashboard/plots/products/collections/downpayment')} />
+            <KPICard icon={HiOutlineExclamationCircle} label="Outstanding Balance"
+              value={fmt(inv.remainingAmount)}
+              sub={`${fmtNum(inv.pendingApprovals)} pending approvals`}
               color={inv.pendingApprovals > 0 ? 'amber' : 'slate'}
-              highlight={inv.pendingApprovals > 0} />
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="bg-teal-50 border border-teal-200 rounded-xl p-4">
-              <p className="text-[0.68rem] font-bold text-teal-700 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                <HiOutlineReceiptPercent className="w-3.5 h-3.5" /> Recurring Deposit (RD)
-              </p>
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  ['Total Deposited', fmt(inv.rd?.totalDeposited), false],
-                  ['Expected Maturity', fmt(inv.rd?.totalExpectedMaturity), false],
-                  ['Overdue Dues', fmt(inv.rd?.pendingDues), (inv.rd?.pendingDues || 0) > 0],
-                  ['Overdue Count', fmtNum(inv.rd?.overdueCount), (inv.rd?.overdueCount || 0) > 0],
-                ].map(([lbl, val, danger]) => (
-                  <div key={lbl}>
-                    <p className="text-[0.65rem] text-slate-500 font-semibold uppercase tracking-wide">{lbl}</p>
-                    <p className={`text-base font-bold font-mono ${danger ? 'text-rose-600' : 'text-slate-800'}`}>{val}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="bg-violet-50 border border-violet-200 rounded-xl p-4">
-              <p className="text-[0.68rem] font-bold text-violet-700 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                <HiOutlineBanknotes className="w-3.5 h-3.5" /> Fixed Deposit (FD)
-              </p>
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  ['Principal Invested', fmt(inv.fd?.totalPrincipal), false],
-                  ['Expected Maturity', fmt(inv.fd?.totalExpectedMaturity), false],
-                  ['Total Received', fmt(inv.fd?.totalReceived), false],
-                  ['Pending Deposit', fmt(inv.fd?.pendingDeposit), (inv.fd?.pendingDeposit || 0) > 0],
-                ].map(([lbl, val, warn]) => (
-                  <div key={lbl}>
-                    <p className="text-[0.65rem] text-slate-500 font-semibold uppercase tracking-wide">{lbl}</p>
-                    <p className={`text-base font-bold font-mono ${warn ? 'text-amber-600' : 'text-slate-800'}`}>{val}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
+              highlight={inv.pendingApprovals > 0}
+              onClick={() => navigate('/dashboard/plots/products/collections/emi')} />
           </div>
         </Section>
       )}
