@@ -615,3 +615,81 @@ exports.getTransferStats = async (req, res, next) => {
     return next({ status: 500, message: error.message });
   }
 };
+
+/**
+ * 7. Delete Transfer & Reverse Both Ledger Entries (Development Mode Only)
+ */
+exports.deleteTransfer = async (req, res, next) => {
+  try {
+    if (process.env.NODE_ENV !== 'development') {
+      return res.status(403).json({
+        success: false,
+        message: 'Deleting fund transfers is only allowed in development mode.',
+      });
+    }
+
+    const caller = await User.findById(req.user?.id || req.userid).select('role permissions').lean();
+    const callerRole = String(caller?.role || req.user?.role || '').toLowerCase();
+    const isSuperOrDev = ['superadmin', 'developer', 'grant'].includes(callerRole);
+    const hasFTDeletePerm = Array.isArray(caller?.permissions?.fund_transfer) && caller.permissions.fund_transfer.includes(4);
+
+    if (!isSuperOrDev && !hasFTDeletePerm) {
+      return res.status(403).json({
+        success: false,
+        message: 'Unauthorized to delete fund transfers.',
+      });
+    }
+
+    const { id } = req.params;
+
+    const result = await withTransaction(async (session) => {
+      const transfer = await FundTransfer.findById(id).session(session);
+      if (!transfer) {
+        const err = new Error('Transfer request not found');
+        err.status = 404;
+        throw err;
+      }
+
+      const entryIdSet = new Set();
+      if (transfer.debitEntryId) entryIdSet.add(String(transfer.debitEntryId));
+      if (transfer.creditEntryId) entryIdSet.add(String(transfer.creditEntryId));
+
+      const linkedEntries = await Entry.find({
+        source: 'transfer',
+        referenceId: transfer._id,
+      })
+        .select('_id')
+        .session(session);
+
+      for (const e of linkedEntries) {
+        entryIdSet.add(String(e._id));
+      }
+
+      let reversedEntries = 0;
+      for (const entryId of entryIdSet) {
+        const deleted = await accountingService.deleteLedgerEntry(entryId, session);
+        if (deleted) reversedEntries++;
+      }
+
+      await FundTransfer.findByIdAndDelete(transfer._id).session(session);
+
+      return {
+        transferNo: transfer.transferNo,
+        amount: transfer.amount,
+        reversedEntries,
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Transfer ${result.transferNo} deleted and ${result.reversedEntries} ledger ${result.reversedEntries === 1 ? 'entry' : 'entries'} reversed.`,
+      ...result,
+    });
+  } catch (error) {
+    console.error('Delete transfer error:', error);
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || 'Failed to delete transfer',
+    });
+  }
+};

@@ -224,13 +224,12 @@ const PlotReports = () => {
         const netVal = Math.max(0, plotValue - discount);
         const paid = Math.max(0, netVal - Number(row.remainingAmount || 0));
         const outstanding = Number(row.remainingAmount || 0);
-        acc.plotValue += plotValue;
-        acc.discount += discount;
+        acc.netValue += netVal;
         acc.paid += paid;
         acc.outstanding += outstanding;
         return acc;
       },
-      { plotValue: 0, discount: 0, paid: 0, outstanding: 0 }
+      { netValue: 0, paid: 0, outstanding: 0 }
     );
   }, [filteredBookings]);
 
@@ -261,6 +260,13 @@ const PlotReports = () => {
     );
   }, [filteredDues]);
 
+  const allBookingsData = useMemo(() => (Array.isArray(data) && activeTab === 'bookings' ? data : []), [data, activeTab]);
+
+  const visibleBookings = useMemo(() => {
+    const startIdx = (duePage - 1) * dueRowsPerPage;
+    return filteredBookings.slice(startIdx, startIdx + dueRowsPerPage);
+  }, [filteredBookings, duePage, dueRowsPerPage]);
+
   const allDuesData = useMemo(() => (Array.isArray(data) && activeTab === 'dues' ? data : []), [data, activeTab]);
 
   const visibleDues = useMemo(() => {
@@ -270,7 +276,89 @@ const PlotReports = () => {
 
   useEffect(() => {
     setDuePage(1);
-  }, [searchTerm, schemeFilter, statusFilter]);
+  }, [activeTab, searchTerm, schemeFilter, statusFilter]);
+
+  const handleExportBookingsExcel = async (scopeToExport = exportScope) => {
+    const targetRecords =
+      scopeToExport === 'visible'
+        ? visibleBookings
+        : scopeToExport === 'all'
+          ? allBookingsData
+          : filteredBookings;
+
+    if (!targetRecords.length) {
+      toast.info('No booking records to export.');
+      return;
+    }
+
+    setExporting(true);
+    try {
+      let sumPlotValue = 0;
+      let sumDiscount = 0;
+      let sumNetPayable = 0;
+      let sumPaid = 0;
+      let sumOutstanding = 0;
+
+      const rows = targetRecords.map((row) => {
+        const d = new Date(row.bookingDate || row.createdAt);
+        const plotValue = Number(row.plotValue || 0);
+        const discount = Number(row.discount || 0);
+        const netPayable = Math.max(0, plotValue - discount);
+        const outstanding = Number(row.remainingAmount || 0);
+        const paidAmt = Math.max(0, netPayable - outstanding);
+        const area = row.plotId?.plotSize || row.plotId?.area || row.plotId?.areaSqFt || 0;
+
+        sumPlotValue += plotValue;
+        sumDiscount += discount;
+        sumNetPayable += netPayable;
+        sumPaid += paidAmt;
+        sumOutstanding += outstanding;
+
+        return {
+          'Booking Date': Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN'),
+          'Booking No': row.bookingNumber || '',
+          'Plot No': row.plotId?.plotNumber || 'N/A',
+          'Area (Sq Ft)': area > 0 ? Number(area) : '',
+          'Customer Name': row.customerId?.name || row.customerName || 'N/A',
+          'Customer ID': row.customerId?.customerId || row.customerId?.customerCode || row.customerCode || '',
+          'Mobile': row.customerId?.mobile || row.customerMobile || '',
+          'Scheme': row.scheme === 'FULL_PAYMENT' ? 'One Time' : 'EMI Scheme',
+          'Plot Value': plotValue,
+          'Discount': discount,
+          'Net Payable': netPayable,
+          'Paid Amount': paidAmt,
+          'Outstanding': outstanding,
+          'Status': row.status || '',
+        };
+      });
+
+      rows.push({
+        'Booking Date': 'TOTAL',
+        'Booking No': `${targetRecords.length} Bookings`,
+        'Plot No': '',
+        'Area (Sq Ft)': '',
+        'Customer Name': '',
+        'Customer ID': '',
+        'Mobile': '',
+        'Scheme': '',
+        'Plot Value': sumPlotValue,
+        'Discount': sumDiscount,
+        'Net Payable': sumNetPayable,
+        'Paid Amount': sumPaid,
+        'Outstanding': sumOutstanding,
+        'Status': '',
+      });
+
+      const dateTag = new Date().toISOString().slice(0, 10);
+      await exportJsonToExcel(rows, 'Plot Bookings', `plot_bookings_${scopeToExport}_${dateTag}.xlsx`);
+      setExportModalOpen(false);
+      toast.success(`Exported ${targetRecords.length} booking records to Excel`);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to export bookings');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const handleExportDuesExcel = async (scopeToExport = exportScope) => {
     const targetRecords =
@@ -445,13 +533,17 @@ const PlotReports = () => {
           </p>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
-          {activeTab === 'dues' && (
+          {(activeTab === 'bookings' || activeTab === 'dues') && (
             <Button
               variant="secondary"
               size="md"
               startIcon={FileSpreadsheet}
               loading={exporting}
-              disabled={loading || allDuesData.length === 0 || exporting}
+              disabled={
+                loading ||
+                exporting ||
+                (activeTab === 'bookings' ? allBookingsData.length === 0 : allDuesData.length === 0)
+              }
               onClick={() => setExportModalOpen(true)}
             >
               {exporting ? 'Exporting...' : 'Export Excel'}
@@ -544,10 +636,7 @@ const PlotReports = () => {
                   Total ({filteredBookings.length} {filteredBookings.length === 1 ? 'Booking' : 'Bookings'})
                 </td>
                 <td className="px-3 py-2.5 font-mono text-[13px] font-bold text-slate-800 whitespace-nowrap">
-                  ₹{bookingTotals.plotValue.toLocaleString('en-IN')}
-                </td>
-                <td className="px-3 py-2.5 font-mono text-xs font-bold text-amber-800 whitespace-nowrap">
-                  {bookingTotals.discount > 0 ? `-₹${bookingTotals.discount.toLocaleString('en-IN')}` : '—'}
+                  ₹{bookingTotals.netValue.toLocaleString('en-IN')}
                 </td>
                 <td className="px-3 py-2.5 font-mono text-[13px] font-bold text-emerald-700 whitespace-nowrap">
                   ₹{bookingTotals.paid.toLocaleString('en-IN')}
@@ -643,32 +732,54 @@ const PlotReports = () => {
       <Modalbox
         open={exportModalOpen}
         onClose={() => !exporting && setExportModalOpen(false)}
-        title="Export Due Report to Excel"
+        title={activeTab === 'bookings' ? 'Export Plot Bookings to Excel' : 'Export Due Report to Excel'}
         maxWidth="max-w-md"
       >
         <div className="space-y-3 text-xs text-slate-600">
           <p>Select which records you want to include in the Excel export:</p>
           <div className="space-y-2">
-            {[
-              {
-                id: 'visible',
-                title: 'Current Page (Visible Data)',
-                desc: `Page ${duePage} · ${visibleDues.length} ${visibleDues.length === 1 ? 'record' : 'records'}`,
-                count: visibleDues.length,
-              },
-              {
-                id: 'filtered',
-                title: 'Filtered Data',
-                desc: `Matching current search & filters · ${filteredDues.length} ${filteredDues.length === 1 ? 'record' : 'records'}`,
-                count: filteredDues.length,
-              },
-              {
-                id: 'all',
-                title: 'All Records (Total)',
-                desc: `Complete due report ignoring filters · ${allDuesData.length} ${allDuesData.length === 1 ? 'record' : 'records'}`,
-                count: allDuesData.length,
-              },
-            ].map((opt) => {
+            {(activeTab === 'bookings'
+              ? [
+                  {
+                    id: 'visible',
+                    title: 'Current Page (Visible Data)',
+                    desc: `Page ${duePage} · ${visibleBookings.length} ${visibleBookings.length === 1 ? 'record' : 'records'}`,
+                    count: visibleBookings.length,
+                  },
+                  {
+                    id: 'filtered',
+                    title: 'Filtered Data',
+                    desc: `Matching current search & filters · ${filteredBookings.length} ${filteredBookings.length === 1 ? 'record' : 'records'}`,
+                    count: filteredBookings.length,
+                  },
+                  {
+                    id: 'all',
+                    title: 'All Records (Total)',
+                    desc: `Complete bookings list ignoring filters · ${allBookingsData.length} ${allBookingsData.length === 1 ? 'record' : 'records'}`,
+                    count: allBookingsData.length,
+                  },
+                ]
+              : [
+                  {
+                    id: 'visible',
+                    title: 'Current Page (Visible Data)',
+                    desc: `Page ${duePage} · ${visibleDues.length} ${visibleDues.length === 1 ? 'record' : 'records'}`,
+                    count: visibleDues.length,
+                  },
+                  {
+                    id: 'filtered',
+                    title: 'Filtered Data',
+                    desc: `Matching current search & filters · ${filteredDues.length} ${filteredDues.length === 1 ? 'record' : 'records'}`,
+                    count: filteredDues.length,
+                  },
+                  {
+                    id: 'all',
+                    title: 'All Records (Total)',
+                    desc: `Complete due report ignoring filters · ${allDuesData.length} ${allDuesData.length === 1 ? 'record' : 'records'}`,
+                    count: allDuesData.length,
+                  },
+                ]
+            ).map((opt) => {
               const selected = exportScope === opt.id;
               return (
                 <button
@@ -703,7 +814,11 @@ const PlotReports = () => {
               startIcon={FileSpreadsheet}
               loading={exporting}
               disabled={exporting}
-              onClick={() => handleExportDuesExcel(exportScope)}
+              onClick={() =>
+                activeTab === 'bookings'
+                  ? handleExportBookingsExcel(exportScope)
+                  : handleExportDuesExcel(exportScope)
+              }
             >
               {exporting ? 'Exporting...' : 'Export Excel'}
             </Button>

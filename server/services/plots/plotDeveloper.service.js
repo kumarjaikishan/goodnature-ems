@@ -263,7 +263,7 @@ class PlotDeveloperService {
             } else if (c.commissionRole === 'DEVELOPER_OVERRIDE') {
               remarks = `F.Comm (${c.fixedPercent}%) on ₹${colAmtFormatted} | ${receiptTypeFormatted} | Receipt #${receipt.receiptNumber || ''} | Booking #${booking.bookingNumber || ''} | BA: ${sponsorDoc.name}`;
             } else if (c.commissionRole === 'BRANCH_OVERRIDE') {
-              remarks = `F.Comm (${c.fixedPercent}%) on ₹${colAmtFormatted} | Branch Override (${receiptTypeFormatted}) | Receipt #${receipt.receiptNumber || ''} | Booking #${booking.bookingNumber || ''}`;
+              remarks = `F.Comm (${c.fixedPercent}%) on ₹${colAmtFormatted} | Plot Sale (${receiptTypeFormatted}) | Receipt #${receipt.receiptNumber || ''} | Booking #${booking.bookingNumber || ''}`;
             }
 
             const sponsorLedger = targetBranchId
@@ -691,7 +691,7 @@ class PlotDeveloperService {
       if (targetBranchPartnerId || targetBranchId) {
         const branchFixedAmt = Math.round(collectionPrincipal * (branchFixedPct / 100) * 100) / 100;
         let branchLedgerEntryId = null;
-        const branchRemarks = `F.Comm (${branchFixedPct}%) on ₹${colAmtFormatted} | Branch Override - ${paymentCategory} (${receiptTypeFormatted}) | Receipt #${receipt.receiptNumber || ''} | Booking #${booking.bookingNumber || ''}`;
+        const branchRemarks = `F.Comm (${branchFixedPct}%) on ₹${colAmtFormatted} | Plot Sale (${receiptTypeFormatted}) | Receipt #${receipt.receiptNumber || ''} | Booking #${booking.bookingNumber || ''}`;
 
         if (branchFixedAmt > 0 && receipt.status !== 'PENDING') {
           // Priority to Branch Partner's personal sponsor ledger!
@@ -796,7 +796,7 @@ class PlotDeveloperService {
       await delQuery;
 
       const orphanQuery = Entry.find({
-        source: 'commission_fixed',
+        source: { $in: ['commission_fixed', 'commission_branch'] },
         referenceId: booking._id,
       });
       if (session) orphanQuery.session(session);
@@ -895,7 +895,17 @@ class PlotDeveloperService {
 
       const receiptDate = col.paymentDate ? new Date(col.paymentDate) : new Date();
       const colAmtFormatted = collectionPrincipal.toLocaleString('en-IN');
-      let receiptTypeFormatted = col.receiptType || 'Product Collection';
+      const dpPartInit = Number(col.downpaymentPrincipalPaid || 0);
+      const emiPartInit = Number(col.emiPrincipalPaid || 0);
+      let receiptTypeFormatted = booking.paymentType === 'FULL_PAYMENT'
+        ? 'Full Payment'
+        : dpPartInit > 0 && emiPartInit === 0
+          ? 'Downpayment'
+          : emiPartInit > 0 && dpPartInit === 0
+            ? 'EMI'
+            : dpPartInit > 0 && emiPartInit > 0
+              ? 'Downpayment + EMI'
+              : (col.receiptType || 'Collection');
 
       const existingColComms = commsByReceiptNumber.get(col.receiptNumber) || [];
 
@@ -969,7 +979,7 @@ class PlotDeveloperService {
             } else if (c.commissionRole === 'DEVELOPER_OVERRIDE') {
               remarks = `F.Comm (${c.fixedPercent}%) on ₹${colAmtFormatted} | Plot Product (${receiptTypeFormatted}) | Receipt #${col.receiptNumber} | Booking #${booking.bookingNumber} | BA: ${sponsorDoc.name}`;
             } else if (c.commissionRole === 'BRANCH_OVERRIDE') {
-              remarks = `F.Comm (${c.fixedPercent}%) on ₹${colAmtFormatted} | Branch Override (Plot Product) | Receipt #${col.receiptNumber} | Booking #${booking.bookingNumber}`;
+              remarks = `F.Comm (${c.fixedPercent}%) on ₹${colAmtFormatted} | Investment (${receiptTypeFormatted}) | Receipt #${col.receiptNumber} | Booking #${booking.bookingNumber}`;
             }
 
             const sponsorLedger = targetBranchId
@@ -1383,7 +1393,7 @@ class PlotDeveloperService {
       if (prodBranchId || targetBranchPartnerId) {
         const branchFixedAmt = Math.round(collectionPrincipal * (branchFixedPct / 100) * 100) / 100;
         let branchLedgerEntryId = null;
-        const branchRemarks = `F.Comm (${branchFixedPct}%) on ₹${colAmtFormatted} | Branch Override (${receiptTypeFormatted}) | Receipt #${col.receiptNumber} | Booking #${booking.bookingNumber}`;
+        const branchRemarks = `F.Comm (${branchFixedPct}%) on ₹${colAmtFormatted} | Investment (${receiptTypeFormatted}) | Receipt #${col.receiptNumber} | Booking #${booking.bookingNumber}`;
 
         if (branchFixedAmt > 0) {
           // Priority to Branch Partner's personal sponsor ledger!

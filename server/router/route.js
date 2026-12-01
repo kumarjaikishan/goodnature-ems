@@ -285,6 +285,9 @@ router.route('/ledger/transfers/:id/reject')
 router.route('/ledger/transfers/:id/cancel')
   .put(authmiddlewre, authorizeRoles('superadmin', 'admin', 'manager', 'employee', 'demo', 'grant'), fundTransfer.cancelTransfer);
 
+router.route('/ledger/transfers/:id')
+  .delete(authmiddlewre, authorizeRoles('superadmin', 'admin', 'manager', 'employee', 'demo', 'grant'), fundTransfer.deleteTransfer);
+
 // Voucher Routes
 router.route('/vouchers')
   .get(authmiddlewre, authorizeRoles('superadmin', 'admin', 'manager', 'accountant', 'cashier', 'demo'), checkPermission("voucher", 1), voucher.getVouchers)

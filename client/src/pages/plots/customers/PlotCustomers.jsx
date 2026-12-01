@@ -1,16 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiClient } from '../../../utils/apiClient';
 import { useApi } from '../../../utils/useApi';
 import Modalbox from '../../../components/custommodal/Modalbox';
 import DataTable from '@/components/common/DataTable';
 import { Button } from '../../../components/ui/Button';
-import { Plus, Eye, Edit2, Trash2, Search, User, Download, FileText, Loader2, X } from 'lucide-react';
+import { Plus, Eye, Edit2, Trash2, Search, User, Download, FileSpreadsheet, Loader2, X } from 'lucide-react';
 import { toast } from '../../../utils/toast';
 import { confirmDialog } from '../../../utils/confirmDialog';
 import { useCustomStyles } from '../../admin/attandence/attandencehelper';
 import PageLoader from '../../../components/common/PageLoader';
 import { cloudinaryUrl } from '../../../utils/imageurlsetter';
+import { exportJsonToExcel } from '../../../utils/excelHelper';
 import usePermission from '../../../utils/CheckPermission';
 
 const PlotCustomers = () => {
@@ -21,6 +22,11 @@ const PlotCustomers = () => {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [showViewModal, setShowViewModal] = useState(false);
   const [viewingUser, setViewingUser] = useState(null);
+  const [customerPage, setCustomerPage] = useState(1);
+  const [customerRowsPerPage, setCustomerRowsPerPage] = useState(10);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportScope, setExportScope] = useState('filtered');
+  const [exporting, setExporting] = useState(false);
 
   const canCreate = usePermission('plot_customer', 2);
   const canUpdate = usePermission('plot_customer', 3);
@@ -53,8 +59,94 @@ const PlotCustomers = () => {
   };
 
   useEffect(() => {
+    setCustomerPage(1);
     fetchPlotCustomers(debouncedSearch);
   }, [debouncedSearch]);
+
+  const visibleCustomers = useMemo(() => {
+    const startIdx = (customerPage - 1) * customerRowsPerPage;
+    return customers.slice(startIdx, startIdx + customerRowsPerPage);
+  }, [customers, customerPage, customerRowsPerPage]);
+
+  const handleExportCustomersExcel = async (scopeToExport = exportScope) => {
+    setExporting(true);
+    try {
+      let targetRecords = [];
+      if (scopeToExport === 'visible') {
+        targetRecords = visibleCustomers;
+      } else if (scopeToExport === 'all' && debouncedSearch) {
+        const res = await apiClient({
+          url: 'plots/customers',
+          params: { limit: 10000 },
+        });
+        targetRecords = res.data || res.customers || res || [];
+      } else {
+        targetRecords = customers;
+      }
+
+      if (!targetRecords.length) {
+        toast.info('No customer records to export.');
+        return;
+      }
+
+      const rows = targetRecords.map((row, idx) => {
+        const d = row.createdAt ? new Date(row.createdAt) : null;
+        const sponsorText = row.sponsorId?.name
+          ? `${row.sponsorId.name.replace(/\s*\([^)]*\)/g, '')}${row.sponsorId.sponsorCode ? ` (${row.sponsorId.sponsorCode})` : ''}`
+          : 'Company (Direct)';
+        const guardianText = row.fatherOrHusbandName
+          ? `${row.relationType || 'Son of'} ${row.fatherOrHusbandName}`
+          : '';
+
+        return {
+          'S.No': idx + 1,
+          'Customer ID': row.customerId || row.customerCode || 'N/A',
+          'Customer Name': row.name || '',
+          'Mobile': row.mobile || '',
+          'Email': row.email || '',
+          'Gender': row.gender || '',
+          'Age': row.age || '',
+          'Guardian / Relation': guardianText,
+          'PAN Card': row.panCard || '',
+          'Aadhaar Card': row.aadhaarCard || '',
+          'Assigned Sponsor': sponsorText,
+          'Nominee Name': row.nomineeName || '',
+          'Nominee Relation': row.nomineeRelation || '',
+          'Current Address': row.currentAddress || row.address || '',
+          'Permanent Address': row.permanentAddress || row.currentAddress || row.address || '',
+          'Registered On': d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString('en-IN') : '',
+        };
+      });
+
+      rows.push({
+        'S.No': 'TOTAL',
+        'Customer ID': `${targetRecords.length} Customers`,
+        'Customer Name': '',
+        'Mobile': '',
+        'Email': '',
+        'Gender': '',
+        'Age': '',
+        'Guardian / Relation': '',
+        'PAN Card': '',
+        'Aadhaar Card': '',
+        'Assigned Sponsor': '',
+        'Nominee Name': '',
+        'Nominee Relation': '',
+        'Current Address': '',
+        'Permanent Address': '',
+        'Registered On': '',
+      });
+
+      const dateTag = new Date().toISOString().slice(0, 10);
+      await exportJsonToExcel(rows, 'Plot Customers', `plot_customers_${scopeToExport}_${dateTag}.xlsx`);
+      setExportModalOpen(false);
+      toast.success(`Exported ${targetRecords.length} customer records to Excel`);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to export customers');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const openViewModal = (user) => {
     setViewingUser(user);
@@ -310,6 +402,16 @@ const PlotCustomers = () => {
           <p className="text-slate-500 text-sm">Manage customers registered under plot projects</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="secondary"
+            size="md"
+            startIcon={FileSpreadsheet}
+            loading={exporting}
+            disabled={loading || customers.length === 0 || exporting}
+            onClick={() => setExportModalOpen(true)}
+          >
+            {exporting ? 'Exporting...' : 'Export Excel'}
+          </Button>
           {import.meta.env.DEV && (
             <Button
               variant="outline"
@@ -380,6 +482,11 @@ const PlotCustomers = () => {
           }
           customStyles={customStyles}
           pagination
+          onChangePage={(page) => setCustomerPage(page)}
+          onChangeRowsPerPage={(perPage) => {
+            setCustomerRowsPerPage(perPage);
+            setCustomerPage(1);
+          }}
           responsive
           highlightOnHover
         />
@@ -595,6 +702,85 @@ const PlotCustomers = () => {
             </div>
           </div>
         )}
+      </Modalbox>
+
+      <Modalbox
+        open={exportModalOpen}
+        onClose={() => !exporting && setExportModalOpen(false)}
+        title="Export Customers to Excel"
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-3 text-xs text-slate-600">
+          <p>Select which customer records you want to include in the Excel export:</p>
+          <div className="space-y-2">
+            {[
+              {
+                id: 'visible',
+                title: 'Current Page (Visible Data)',
+                desc: `Page ${customerPage} · ${visibleCustomers.length} ${visibleCustomers.length === 1 ? 'record' : 'records'}`,
+                count: visibleCustomers.length,
+              },
+              {
+                id: 'filtered',
+                title: debouncedSearch ? 'Filtered Data (Search Results)' : 'All Listed Customers',
+                desc: debouncedSearch
+                  ? `Matching "${debouncedSearch}" · ${customers.length} ${customers.length === 1 ? 'record' : 'records'}`
+                  : `Complete customer list · ${customers.length} ${customers.length === 1 ? 'record' : 'records'}`,
+                count: customers.length,
+              },
+              ...(debouncedSearch
+                ? [
+                    {
+                      id: 'all',
+                      title: 'All Customers (Ignore Search)',
+                      desc: 'Fetch & export complete customer directory',
+                      count: null,
+                    },
+                  ]
+                : []),
+            ].map((opt) => {
+              const selected = exportScope === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={opt.count === 0 || exporting}
+                  onClick={() => setExportScope(opt.id)}
+                  className={`w-full text-left p-3 rounded-xl border transition flex items-center justify-between cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                    selected
+                      ? 'bg-emerald-50 border-emerald-400 ring-1 ring-emerald-300'
+                      : 'bg-white border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div>
+                    <p className="font-bold text-slate-800">{opt.title}</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{opt.desc}</p>
+                  </div>
+                  {opt.count !== null && (
+                    <span className="px-2 py-0.5 rounded-md font-mono font-bold text-[11px] bg-slate-100 text-slate-700">
+                      {opt.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+            <Button variant="secondary" size="sm" disabled={exporting} onClick={() => setExportModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              startIcon={FileSpreadsheet}
+              loading={exporting}
+              disabled={exporting}
+              onClick={() => handleExportCustomersExcel(exportScope)}
+            >
+              {exporting ? 'Exporting...' : 'Export Excel'}
+            </Button>
+          </div>
+        </div>
       </Modalbox>
     </div>
   );

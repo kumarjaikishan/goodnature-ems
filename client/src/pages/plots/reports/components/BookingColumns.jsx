@@ -79,14 +79,15 @@ export const getBookingColumns = ({
     grow: 2,
   },
   {
-    name: 'Plot Value',
-    selector: (row) => row.plotValue || 0,
+    name: 'Net Value',
+    selector: (row) => Math.max(0, Number(row.plotValue || 0) - Number(row.discount || 0)),
     cell: (row) => {
       const area = row.plotId?.plotSize || row.plotId?.area || row.plotId?.areaSqFt || 0;
+      const netValue = Math.max(0, Number(row.plotValue || 0) - Number(row.discount || 0));
       return (
         <div className="flex flex-col leading-tight py-1">
           <span className="font-semibold text-slate-700 font-mono text-[13px]">
-            ₹{(row.plotValue || 0).toLocaleString('en-IN')}
+            ₹{netValue.toLocaleString('en-IN')}
           </span>
           {area > 0 && (
             <span className="text-[10px] text-slate-400 font-medium mt-0.5">
@@ -98,20 +99,6 @@ export const getBookingColumns = ({
     },
     sortable: true,
     minWidth: '120px',
-  },
-  {
-    name: 'Discount',
-    selector: (row) => row.discount || 0,
-    cell: (row) =>
-      row.discount > 0 ? (
-        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200/80 font-mono">
-          -₹{(row.discount).toLocaleString('en-IN')}
-        </span>
-      ) : (
-        <span className="text-slate-300 font-mono text-xs select-none">—</span>
-      ),
-    sortable: true,
-    minWidth: '100px',
   },
   {
     name: 'Paid Amount',

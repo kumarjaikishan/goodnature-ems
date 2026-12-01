@@ -1676,12 +1676,10 @@ class PlotProductService {
         }
       }
 
-      if (booking.sponsorId) {
-        try {
-          await plotDeveloperService.syncProductBookingSponsorCommissions(booking._id);
-        } catch (e) {
-          console.error('Error syncing product booking sponsor commission on installment collection:', e);
-        }
+      try {
+        await plotDeveloperService.syncProductBookingSponsorCommissions(booking._id);
+      } catch (e) {
+        console.error('Error syncing product booking sponsor commission on installment collection:', e);
       }
     }
 
@@ -1922,15 +1920,20 @@ class PlotProductService {
       }
 
       if (targetLedgerId) {
+        const escapedReceipt = col.receiptNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const existingBankEntry = await Entry.findOne({
           ledgerId: targetLedgerId,
           referenceId: booking._id,
-          remarks: { $regex: col.receiptNumber },
+          particular: { $regex: escapedReceipt },
           source: 'receipt',
           status: 'active',
         }).session(session);
 
         if (!existingBankEntry) {
+          const isDpCol =
+            col.receiptType === 'DOWNPAYMENT' ||
+            col.receiptType === 'FULL_PAYMENT' ||
+            (Array.isArray(col.installmentNumbers) && col.installmentNumbers.includes(0));
           await accountingService.recordLedgerEntry(
             {
               ledgerId: targetLedgerId,
@@ -1939,7 +1942,7 @@ class PlotProductService {
               amount: Number(col.amountPaid),
               source: 'receipt',
               referenceId: booking._id,
-              remarks: `Product EMI Receipt: ${col.receiptNumber} (${booking.bookingNumber || ''}) - Customer: ${booking.customerId?.name || 'Customer'}`,
+              remarks: `Product ${isDpCol ? 'Down Payment' : 'EMI'} Receipt: ${col.receiptNumber} (${booking.bookingNumber || ''}) - Customer: ${booking.customerId?.name || 'Customer'}`,
             },
             session
           );
@@ -1951,13 +1954,11 @@ class PlotProductService {
       // Rebuild installments state to realize this collection
       await this.rebuildProductBookingInstallmentsState(booking._id, session);
 
-      // Sync commissions
-      if (booking.sponsorId) {
-        try {
-          await plotDeveloperService.syncProductBookingSponsorCommissions(booking._id, session);
-        } catch (e) {
-          console.error('Error syncing commissions on product receipt approval:', e);
-        }
+      // Sync commissions (BA, BP & Branch Partner)
+      try {
+        await plotDeveloperService.syncProductBookingSponsorCommissions(booking._id, session);
+      } catch (e) {
+        console.error('Error syncing commissions on product receipt approval:', e);
       }
 
       // Audit log
@@ -2728,95 +2729,88 @@ class PlotProductService {
       throw ApiError.badRequest('Receipt number is required');
     }
 
-    // Find the product booking
-    let booking = null;
-    if (bookingId) {
-      booking = await PlotProductBooking.findById(bookingId);
-    }
-    if (!booking) {
-      booking = await PlotProductBooking.findOne({
-        $or: [
-          { 'collections.receiptNumber': receiptNumber },
-          { 'installments.receiptNumber': receiptNumber },
-          { bookingNumber: receiptNumber.replace(/^(PRD-)?DP-/, '') },
-        ],
-      });
-    }
-
-    if (!booking) {
-      throw ApiError.notFound('Product booking or collection receipt not found');
-    }
-
-    // Check if any sponsor commission from this receipt is already locked in a closed monthly closing
-    const lockedCommission = await PlotSponsorCommission.findOne({
-      productBookingId: booking._id,
-      receiptNumber,
-      closingId: { $ne: null },
-    });
-    if (lockedCommission) {
-      throw ApiError.badRequest(
-        'Cannot delete receipt: This collection has already been processed and locked in a Monthly Payout Closing.'
-      );
-    }
-
-    const isDpReceipt =
-      receiptNumber === `DP-${booking.bookingNumber}` ||
-      receiptNumber.startsWith('PRD-DP-') ||
-      receiptNumber.startsWith('DP-');
-
-    // Remove from booking.collections
-    if (Array.isArray(booking.collections)) {
-      booking.collections = booking.collections.filter(
-        (col) => col.receiptNumber !== receiptNumber
-      );
-    }
-
-    // Clean up corresponding treasury ledger entry if any
+    const session = await mongoose.startSession();
+    session.startTransaction();
     try {
-      const entryToDelete = await Entry.findOne({
+      // Find the product booking
+      let booking = null;
+      if (bookingId) {
+        booking = await PlotProductBooking.findById(bookingId).session(session);
+      }
+      if (!booking) {
+        booking = await PlotProductBooking.findOne({
+          $or: [
+            { 'collections.receiptNumber': receiptNumber },
+            { 'installments.receiptNumber': receiptNumber },
+            { bookingNumber: receiptNumber.replace(/^(PRD-)?DP-/, '') },
+          ],
+        }).session(session);
+      }
+
+      if (!booking) {
+        throw ApiError.notFound('Product booking or collection receipt not found');
+      }
+
+      // Check if any sponsor/branch commission from this receipt is already locked in a closed monthly closing
+      const lockedCommission = await PlotSponsorCommission.findOne({
+        productBookingId: booking._id,
+        receiptNumber,
+        closingId: { $ne: null },
+      }).session(session);
+      if (lockedCommission) {
+        throw ApiError.badRequest(
+          'Cannot delete receipt: This collection has already been processed and locked in a Monthly Payout Closing.'
+        );
+      }
+
+      // Remove from booking.collections
+      if (Array.isArray(booking.collections)) {
+        booking.collections = booking.collections.filter(
+          (col) => col.receiptNumber !== receiptNumber
+        );
+      }
+
+      // Clean up all corresponding ledger entries (treasury + BA/BP/Branch commissions)
+      const escapedReceipt = receiptNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const entriesToDelete = await Entry.find({
         referenceId: booking._id,
-        remarks: { $regex: receiptNumber }
-      });
-      if (entryToDelete) {
-        await accountingService.deleteLedgerEntry(entryToDelete._id);
+        particular: { $regex: escapedReceipt },
+      }).session(session);
+      for (const entryDoc of entriesToDelete) {
+        await accountingService.deleteLedgerEntry(entryDoc._id, session);
       }
-    } catch (e) {
-      console.error('Error deleting product receipt ledger entry:', e);
-    }
 
-    await booking.save();
+      await booking.save({ session });
 
-    // Rebuild installment ledger and totals from remaining collections
-    await this.rebuildProductBookingInstallmentsState(booking._id);
+      // Rebuild installment ledger and totals from remaining collections
+      await this.rebuildProductBookingInstallmentsState(booking._id, session);
 
-    // Auto sync commissions for sponsor
-    if (booking.sponsorId) {
-      try {
-        await plotDeveloperService.syncProductBookingSponsorCommissions(booking._id);
-      } catch (e) {
-        console.error('Error syncing product booking sponsor commission on collection deletion:', e);
-      }
-    }
+      // Always sync/reverse BA, BP & Branch Partner commissions atomically
+      await plotDeveloperService.syncProductBookingSponsorCommissions(booking._id, session);
 
-    // Log audit
-    try {
+      // Log audit
       await new PlotAuditLog({
         action: 'DELETE_PRODUCT_COLLECTION_RECEIPT',
         modelName: 'PlotProductBooking',
         documentId: booking._id,
         userId: processedBy || null,
         details: { receiptNumber, bookingNumber: booking.bookingNumber },
-      }).save();
-    } catch (e) {
-      console.error('Failed to write audit log for product collection deletion:', e);
-    }
+      }).save({ session });
 
-    return {
-      success: true,
-      receiptNumber,
-      bookingNumber: booking.bookingNumber,
-      message: `Receipt ${receiptNumber} deleted and ledger updated successfully`,
-    };
+      await session.commitTransaction();
+
+      return {
+        success: true,
+        receiptNumber,
+        bookingNumber: booking.bookingNumber,
+        message: `Receipt ${receiptNumber} deleted and ledger updated successfully`,
+      };
+    } catch (error) {
+      await session.abortTransaction();
+      throw error;
+    } finally {
+      session.endSession();
+    }
   }
 
   // ─── CANCELLATION, SETTLEMENT & REFUND ENGINE ───────────────────────
@@ -2957,7 +2951,7 @@ class PlotProductService {
             rcNum = rcNum || 'N/A';
 
             const roleLabel = comm.commissionRole === 'BRANCH_OVERRIDE'
-              ? 'Branch Override'
+              ? 'Branch Partner'
               : comm.commissionRole === 'DEVELOPER_OVERRIDE'
                 ? 'Partner Override'
                 : comm.commissionRole === 'DIRECT_DEVELOPER'

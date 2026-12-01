@@ -21,7 +21,8 @@ import {
   Landmark,
   Wallet,
   ArrowRight,
-  Eye
+  Eye,
+  Trash2
 } from "lucide-react";
 
 export default function FundTransfersPage() {
@@ -331,6 +332,35 @@ export default function FundTransfersPage() {
       fetchTreasury();
     } catch (err) {
       toast.error(err.message || "Failed to cancel transfer");
+    }
+  };
+
+  const handleDeleteTransfer = async (transfer) => {
+    const proceed = await confirmDialog({
+      title: `Delete Transfer ${transfer.transferNo}?`,
+      text:
+        transfer.status === "APPROVED"
+          ? `This will permanently delete ${transfer.transferNo} (₹${(transfer.amount || 0).toLocaleString("en-IN")}) and reverse both the debit in ${transfer.fromLedgerId?.name || "source ledger"} and credit in ${transfer.toLedgerId?.name || "destination ledger"}.`
+          : `This will permanently delete transfer ${transfer.transferNo} (₹${(transfer.amount || 0).toLocaleString("en-IN")}).`,
+      confirmText: "Yes, Delete & Reverse",
+      cancelText: "Cancel",
+      isDanger: true,
+    });
+
+    if (!proceed) return;
+
+    try {
+      const res = await apiClient({
+        url: `ledger/transfers/${transfer._id}`,
+        method: "DELETE",
+      });
+
+      toast.success(res.message || "Transfer deleted and ledgers reversed");
+      fetchTransfers();
+      fetchStats();
+      fetchTreasury();
+    } catch (err) {
+      toast.error(err.message || "Failed to delete transfer");
     }
   };
 
@@ -707,6 +737,17 @@ export default function FundTransfersPage() {
 
                         {!isPending && (
                           <span className="text-[11px] text-slate-400 font-medium">Completed</span>
+                        )}
+
+                        {import.meta.env.DEV && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTransfer(t)}
+                            className="p-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                            title="Delete Transfer & Reverse Ledgers (Dev Only)"
+                          >
+                            <Trash2 size={15} />
+                          </button>
                         )}
                       </div>
                     </td>

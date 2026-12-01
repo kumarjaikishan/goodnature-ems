@@ -808,6 +808,18 @@ class PlotCollectionService {
       const newAmount = updateData.amount !== undefined ? Number(updateData.amount) : oldAmount;
       const newRebate = updateData.lateFineRebate !== undefined ? Number(updateData.lateFineRebate) : (receipt.lateFineRebate || 0);
 
+      if (newAmount !== oldAmount) {
+        const lockedCommission = await PlotSponsorCommission.findOne({
+          receiptId: receipt._id,
+          closingId: { $ne: null },
+        }).session(session);
+        if (lockedCommission) {
+          throw ApiError.badRequest(
+            'Cannot change receipt amount: Commission for this receipt is already locked in a Monthly Payout Closing.'
+          );
+        }
+      }
+
       // 1. Update receipt and payment fields
       receipt.paymentMode = updateData.paymentMode || receipt.paymentMode;
       receipt.transactionReference = updateData.transactionReference !== undefined ? updateData.transactionReference : receipt.transactionReference;
@@ -915,6 +927,25 @@ class PlotCollectionService {
       receipt.lateFinePaid = totalLateFinePaid;
       await receipt.save({ session });
 
+      // Sync Treasury Bank/Cash Ledger Entry if receipt is approved and amount/date changed
+      if (receipt.status === 'APPROVED' && (newAmount !== oldAmount || updateData.createdAt)) {
+        const treasuryEntry = await Entry.findOne({
+          source: 'receipt',
+          referenceId: receipt._id,
+          status: 'active',
+        }).session(session);
+        if (treasuryEntry) {
+          await accountingService.updateLedgerEntry(
+            treasuryEntry._id,
+            {
+              credit: newAmount,
+              ...(updateData.createdAt ? { date: new Date(updateData.createdAt) } : {}),
+            },
+            session
+          );
+        }
+      }
+
       // Rebuild entire ledger state for 100% accuracy
       await this.rebuildBookingInstallmentsState(receipt.bookingId, session);
 
@@ -972,13 +1003,26 @@ class PlotCollectionService {
       const booking = await PlotBooking.findById(receipt.bookingId).session(session);
       if (!booking) throw ApiError.notFound('Booking not found');
 
-      // 1. Delete corresponding PlotPayment record
-      await PlotPayment.deleteMany({
+      // Prevent deleting a receipt whose commission is already locked in a Monthly Payout Closing
+      const lockedCommission = await PlotSponsorCommission.findOne({
+        receiptId: receipt._id,
+        closingId: { $ne: null },
+      }).session(session);
+      if (lockedCommission) {
+        throw ApiError.badRequest(
+          'Cannot delete receipt: Commission for this receipt is already locked in a Monthly Payout Closing.'
+        );
+      }
+
+      // 1. Delete corresponding PlotPayment record (single match to avoid deleting duplicate-amount cash rows)
+      await PlotPayment.findOneAndDelete({
         bookingId: receipt.bookingId,
         amount: receipt.amount,
         paymentMode: receipt.paymentMode,
         transactionReference: receipt.transactionReference,
-      }).session(session);
+      })
+        .sort({ createdAt: -1 })
+        .session(session);
 
       // 2. Clean up any ledger entries for this deleted receipt (treasury, sponsor commission, branch override)
       const existingEntries = await Entry.find({
