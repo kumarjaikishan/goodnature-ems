@@ -176,17 +176,19 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
                 const isUserCash = l.ledgerType === 'user_cash' || l.ledgerType === 'bank' || l.ledgerType === 'cash';
                 const isEmployee = (l.ledgerType === 'employee' || Boolean(l.employeeId)) && !isUserCash;
                 const isKisan = l.ledgerType === 'kisan' || Boolean(l.kisanSellerId);
+                const isBroker = l.ledgerType === 'broker' || Boolean(l.landBrokerId);
                 const isSponsor = l.ledgerType === 'sponsor' || Boolean(l.sponsorId);
                 const tier = getSponsorTier(l);
 
-                if (typeFilter === 'employee') return isEmployee && !isSponsor && !isKisan;
+                if (typeFilter === 'employee') return isEmployee && !isSponsor && !isKisan && !isBroker;
                 if (typeFilter === 'seller' || typeFilter === 'kisan') return isKisan;
+                if (typeFilter === 'broker') return isBroker;
                 if (typeFilter === 'partner') return tier === 'partner';
                 if (typeFilter === 'branch_partner') return tier === 'branch_partner';
                 if (typeFilter === 'branch') return isBranch;
                 if (typeFilter === 'associate') return tier === 'associate';
                 if (typeFilter === 'sponsor') return isSponsor;
-                if (typeFilter === 'custom') return !isEmployee && !isSponsor && !isKisan && !isBranch;
+                if (typeFilter === 'custom') return !isEmployee && !isSponsor && !isKisan && !isBroker && !isBranch;
                 return true;
             });
         }
@@ -796,6 +798,7 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
                                         const avatarSrc = l.profileImage || l.employeeId?.profileimage || l.sponsorId?.photo || l.sponsorId?.profileImage;
                                         const isEmp = !isBranch && (l.ledgerType === 'employee' || Boolean(l.employeeId));
                                         const isKisan = !isBranch && (l.ledgerType === 'kisan' || Boolean(l.kisanSellerId));
+                                        const isBroker = !isBranch && (l.ledgerType === 'broker' || Boolean(l.landBrokerId));
                                         const sponsorTier = getSponsorTier(l);
                                         const isBranchPartner = isBranch || sponsorTier === 'branch_partner';
                                         const isAssociate = sponsorTier === 'associate';
@@ -807,7 +810,9 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
                                                 ? 'Employee'
                                                 : isKisan
                                                     ? 'Seller'
-                                                    : isBranchPartner
+                                                    : isBroker
+                                                        ? 'Broker'
+                                                        : isBranchPartner
                                                         ? 'Branch Partner'
                                                         : isAssociate
                                                             ? 'Associate'

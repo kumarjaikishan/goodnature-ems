@@ -1968,7 +1968,6 @@ class KisanLandService {
             empId: doc.brokerId,
             ledgerType: 'broker',
             isVoucherLedger: false,
-            userId,
           },
         ],
         { session }
@@ -2021,7 +2020,6 @@ class KisanLandService {
               empId: doc.brokerId || '',
               ledgerType: 'broker',
               isVoucherLedger: false,
-              userId,
             },
           ],
           { session }
@@ -2113,7 +2111,6 @@ class KisanLandService {
               empId: broker.brokerId || '',
               ledgerType: 'broker',
               isVoucherLedger: false,
-              userId,
             },
           ],
           { session }

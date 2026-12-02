@@ -2,6 +2,7 @@ const Ledger = require("../models/ledger");
 const employee = require('../models/employee');
 const Entry = require("../models/entry");
 const KisanSeller = require('../models/KisanSeller');
+const LandBroker = require('../models/LandBroker');
 const KisanLandAgreement = require('../models/KisanLandAgreement');
 const KisanLedger = require('../models/KisanLedger');
 const Branch = require('../models/branch');
@@ -511,6 +512,62 @@ const createLedgerForBranches = async () => {
   });
 };
 
+const createLedgerForBrokers = async () => {
+  await withTransaction(async (session) => {
+    const brokers = await LandBroker.find({}, null, session ? { session } : {});
+    for (const broker of brokers) {
+      const lq = Ledger.findOne({
+        $or: [
+          { landBrokerId: broker._id },
+          ...(broker.brokerId ? [{ empId: broker.brokerId, ledgerType: 'broker' }] : []),
+        ]
+      });
+      if (session) lq.session(session);
+      let ledger = await lq;
+
+      if (!ledger) {
+        const [newLedger] = await Ledger.create(
+          [
+            {
+              name: broker.name || 'Land Broker',
+              landBrokerId: broker._id,
+              empId: broker.brokerId || '',
+              ledgerType: 'broker',
+              isVoucherLedger: false,
+            }
+          ],
+          session ? { session } : {}
+        );
+        ledger = newLedger;
+      } else {
+        let updated = false;
+        if (!ledger.landBrokerId) {
+          ledger.landBrokerId = broker._id;
+          updated = true;
+        }
+        if (ledger.name !== broker.name) {
+          ledger.name = broker.name;
+          updated = true;
+        }
+        if (broker.brokerId && ledger.empId !== broker.brokerId) {
+          ledger.empId = broker.brokerId;
+          updated = true;
+        }
+        if (ledger.ledgerType !== 'broker') {
+          ledger.ledgerType = 'broker';
+          updated = true;
+        }
+        if (updated) await ledger.save(session ? { session } : {});
+      }
+
+      if (!broker.ledgerId || String(broker.ledgerId) !== String(ledger._id)) {
+        broker.ledgerId = ledger._id;
+        await broker.save(session ? { session } : {});
+      }
+    }
+  });
+};
+
 let lastLedgerSyncTime = 0;
 let isLedgerSyncing = false;
 const LEDGER_SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5-minute debounce interval
@@ -525,6 +582,7 @@ const syncAllLedgersSafe = async (force = false) => {
     await createLedgerForEmployee();
     await createLedgerForSponsors();
     await createLedgerForKisans();
+    await createLedgerForBrokers();
     await createLedgerForUsers();
     await createLedgerForBranches();
     lastLedgerSyncTime = Date.now();
@@ -541,12 +599,17 @@ const ledger = async (req, res) => {
     if (forceSync) {
       await syncAllLedgersSafe(true);
     } else {
-      const [activeEmpCount, empLedgerCount] = await Promise.all([
+      const [activeEmpCount, empLedgerCount, brokerCount, brokerLedgerCount] = await Promise.all([
         employee.countDocuments({ status: true }),
-        Ledger.countDocuments({ ledgerType: 'employee' })
+        Ledger.countDocuments({ ledgerType: 'employee' }),
+        LandBroker.countDocuments({}),
+        Ledger.countDocuments({ ledgerType: 'broker' }),
       ]);
       if (activeEmpCount > empLedgerCount) {
         await createLedgerForEmployee();
+      }
+      if (brokerCount > brokerLedgerCount) {
+        await createLedgerForBrokers();
       }
     }
 
@@ -560,6 +623,7 @@ const ledger = async (req, res) => {
         { ledgerType: 'employee' },
         { ledgerType: 'sponsor' },
         { ledgerType: 'kisan' },
+        { ledgerType: 'broker' },
         { ledgerType: 'bank' },
         { ledgerType: 'user_cash' },
         { ledgerType: 'branch' },
