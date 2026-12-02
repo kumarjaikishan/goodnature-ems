@@ -26,10 +26,14 @@ const DirectPayPage = ({ mode = 'employee' }) => {
   const navigate = useNavigate();
   const themes = useCustomStyles();
   const isEmployeeMode = mode === 'employee';
-  const permResource = isEmployeeMode ? 'employee_pay' : 'seller_pay';
+  const isBrokerMode = mode === 'broker';
+  const permResource = isEmployeeMode ? 'employee_pay' : isBrokerMode ? 'broker_pay' : 'seller_pay';
 
   const canPay = usePermission(permResource, 2);
-  const canViewLedger = usePermission(isEmployeeMode ? 'employee_ledger' : 'kisan_ledger', 1);
+  const canViewLedger = usePermission(
+    isEmployeeMode ? 'employee_ledger' : isBrokerMode ? 'broker_ledger' : 'kisan_ledger',
+    1
+  );
 
   const [ledgers, setLedgers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -97,14 +101,18 @@ const DirectPayPage = ({ mode = 'employee' }) => {
       const isBranch = l.ledgerType === 'branch';
       const isSponsor = l.ledgerType === 'sponsor' || Boolean(l.sponsorId);
       const isKisan = l.ledgerType === 'kisan' || Boolean(l.kisanSellerId);
+      const isBroker = l.ledgerType === 'broker' || Boolean(l.landBrokerId);
       const isEmp = (l.ledgerType === 'employee' || Boolean(l.employeeId)) && !isUserCash && !isBranch;
 
       if (isEmployeeMode) {
-        return isEmp && !isSponsor && !isKisan;
+        return isEmp && !isSponsor && !isKisan && !isBroker;
+      }
+      if (isBrokerMode) {
+        return isBroker && !isBranch;
       }
       return isKisan && !isBranch;
     });
-  }, [ledgers, isEmployeeMode]);
+  }, [ledgers, isEmployeeMode, isBrokerMode]);
 
   const filteredLedgers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -117,8 +125,15 @@ const DirectPayPage = ({ mode = 'employee' }) => {
       if (q) {
         const nameMatch = (l.name || '').toLowerCase().includes(q);
         const idMatch = String(l.empId || '').toLowerCase().includes(q);
-        const mobileMatch = String(l.kisanSellerId?.mobile || '').toLowerCase().includes(q);
-        if (!nameMatch && !idMatch && !mobileMatch) return false;
+        const mobileMatch = String(
+          l.kisanSellerId?.mobile || l.landBrokerId?.mobile || ''
+        )
+          .toLowerCase()
+          .includes(q);
+        const brokerCodeMatch = String(l.landBrokerId?.brokerId || '')
+          .toLowerCase()
+          .includes(q);
+        if (!nameMatch && !idMatch && !mobileMatch && !brokerCodeMatch) return false;
       }
       return true;
     });
@@ -238,7 +253,7 @@ const DirectPayPage = ({ mode = 'employee' }) => {
       width: '65px',
     },
     {
-      name: isEmployeeMode ? 'Employee' : 'Seller / Kisan',
+      name: isEmployeeMode ? 'Employee' : isBrokerMode ? 'Broker' : 'Seller / Kisan',
       selector: (row) => row.name,
       cell: (row) => {
         const avatar = row.profileImage || row.employeeId?.profileimage;
@@ -258,7 +273,13 @@ const DirectPayPage = ({ mode = 'employee' }) => {
             <div className="min-w-0">
               <div className="font-bold text-slate-800 text-sm truncate">{row.name}</div>
               <div className="text-[11px] text-slate-500">
-                {row.empId ? `ID: ${row.empId}` : (row.kisanSellerId?.mobile ? `Mob: ${row.kisanSellerId.mobile}` : '—')}
+                {row.empId
+                  ? `ID: ${row.empId}`
+                  : row.kisanSellerId?.mobile
+                  ? `Mob: ${row.kisanSellerId.mobile}`
+                  : row.landBrokerId?.mobile
+                  ? `Mob: ${row.landBrokerId.mobile}`
+                  : '—'}
               </div>
             </div>
           </div>
@@ -317,7 +338,7 @@ const DirectPayPage = ({ mode = 'employee' }) => {
               onClick={() => {
                 const nameParam = encodeURIComponent(row.name || '');
                 const empIdParam = encodeURIComponent(row.empId || '');
-                navigate(`/dashboard/ledger/${row._id}?name=${nameParam}&empid=${empIdParam}&ledgertype=${isEmployeeMode ? 'employee' : 'kisan'}`);
+                navigate(`/dashboard/ledger/${row._id}?name=${nameParam}&empid=${empIdParam}&ledgertype=${isEmployeeMode ? 'employee' : isBrokerMode ? 'broker' : 'kisan'}`);
               }}
               className="p-1.5 text-slate-600 hover:text-teal-700 hover:bg-teal-50 border border-slate-200 rounded-lg transition cursor-pointer"
               title="View Ledger Statement"
@@ -349,7 +370,7 @@ const DirectPayPage = ({ mode = 'employee' }) => {
         </div>
         <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-xs">
           <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-            Net Payable ({stats.count} {isEmployeeMode ? 'Employees' : 'Sellers'})
+            Net Payable ({stats.count} {isEmployeeMode ? 'Employees' : isBrokerMode ? 'Brokers' : 'Sellers'})
           </div>
           <div className="text-2xl font-extrabold text-slate-800 mt-1">
             ₹ {stats.net.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -365,7 +386,13 @@ const DirectPayPage = ({ mode = 'employee' }) => {
               size="sm"
               label="Search"
               startIcon={Search}
-              placeholder={isEmployeeMode ? 'Search employee name or ID...' : 'Search seller name or mobile...'}
+              placeholder={
+                isEmployeeMode
+                  ? 'Search employee name or ID...'
+                  : isBrokerMode
+                  ? 'Search broker name, ID or mobile...'
+                  : 'Search seller name or mobile...'
+              }
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -424,7 +451,7 @@ const DirectPayPage = ({ mode = 'employee' }) => {
           progressComponent={<Loader />}
           noDataComponent={
             <div className="py-12 text-center text-slate-500 text-sm">
-              No {isEmployeeMode ? 'employee' : 'seller'} accounts found.
+              No {isEmployeeMode ? 'employee' : isBrokerMode ? 'broker' : 'seller'} accounts found.
             </div>
           }
         />
@@ -463,7 +490,7 @@ const DirectPayPage = ({ mode = 'employee' }) => {
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-xs">
               <div>
                 <div className="font-bold text-slate-800 text-sm">{selectedLedger.name}</div>
-                <div className="text-slate-500">{selectedLedger.empId || (isEmployeeMode ? 'Employee' : 'Seller')}</div>
+                <div className="text-slate-500">{selectedLedger.empId || (isEmployeeMode ? 'Employee' : isBrokerMode ? 'Broker' : 'Seller')}</div>
               </div>
               <div className="text-right">
                 <div className="text-slate-500">Current Net Balance</div>

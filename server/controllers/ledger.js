@@ -598,6 +598,10 @@ const ledger = async (req, res) => {
         select: 'name mobile panNumber aadhaarNumber address bankDetails'
       })
       .populate({
+        path: 'landBrokerId',
+        select: 'brokerId name mobile panNumber aadhaarNumber address bankDetails'
+      })
+      .populate({
         path: 'assignedUserId',
         select: 'name email role mobile profileImage'
       })
@@ -621,7 +625,7 @@ const ledger = async (req, res) => {
     const ledgers = await query;
 
     const visibleLedgers = ledgers.filter(l => {
-      const type = l.ledgerType || (l.employeeId ? 'employee' : (l.sponsorId ? 'sponsor' : (l.kisanSellerId ? 'kisan' : (l.branchId ? 'branch' : 'custom'))));
+      const type = l.ledgerType || (l.employeeId ? 'employee' : (l.sponsorId ? 'sponsor' : (l.kisanSellerId ? 'kisan' : (l.landBrokerId ? 'broker' : (l.branchId ? 'branch' : 'custom')))));
       if (type === 'custom') {
         if (view === 'ledger') {
           return l.isVoucherLedger !== true;
@@ -642,6 +646,9 @@ const ledger = async (req, res) => {
       }
       if (type === 'kisan') {
         return Boolean(l.kisanSellerId);
+      }
+      if (type === 'broker') {
+        return Boolean(l.landBrokerId);
       }
       if (type === 'bank') {
         return l.status !== 'inactive';
@@ -1191,6 +1198,7 @@ const Entries = async (req, res) => {
           { sponsorId: ledgerId },
           { employeeId: ledgerId },
           { kisanSellerId: ledgerId },
+          { landBrokerId: ledgerId },
           { branchId: ledgerId }
         ]
       }).select('_id').lean();
@@ -1239,8 +1247,8 @@ const deleteLedger = async (req, res) => {
       return res.status(404).json({ message: "Ledger not found" });
     }
 
-    const protectedTypes = ['employee', 'sponsor', 'kisan', 'branch', 'user_cash', 'bank'];
-    if (protectedTypes.includes(ledger.ledgerType) || ledger.employeeId || ledger.sponsorId || ledger.kisanSellerId || ledger.branchId) {
+    const protectedTypes = ['employee', 'sponsor', 'kisan', 'broker', 'branch', 'user_cash', 'bank'];
+    if (protectedTypes.includes(ledger.ledgerType) || ledger.employeeId || ledger.sponsorId || ledger.kisanSellerId || ledger.landBrokerId || ledger.branchId) {
       return res.status(400).json({
         message: `System-linked ${ledger.ledgerType || 'entity'} ledgers cannot be deleted.`
       });

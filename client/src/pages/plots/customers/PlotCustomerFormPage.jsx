@@ -24,6 +24,33 @@ const PlotCustomerFormPage = () => {
   const [loading, setLoading] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadingSign, setUploadingSign] = useState(false);
+  const [coCustomers, setCoCustomers] = useState([]);
+  const [coUploading, setCoUploading] = useState({});
+
+  const emptyCoCustomer = () => ({
+    name: '',
+    mobile: '',
+    email: '',
+    gender: 'Male',
+    age: '',
+    relationType: 'Son of',
+    fatherOrHusbandName: '',
+    aadhaarCard: '',
+    panCard: '',
+    currentAddress: '',
+    permanentAddress: '',
+    sameAsCurrentAddress: false,
+    nomineeName: '',
+    nomineeRelation: '',
+    nomineeAge: '',
+    accountHolderName: '',
+    bankName: '',
+    bankBranch: '',
+    accountNumber: '',
+    ifscCode: '',
+    photo: '',
+    signature: '',
+  });
 
   const initialFormState = {
     sponsorId: '',
@@ -109,6 +136,17 @@ const PlotCustomerFormPage = () => {
           accountNumber: customer.accountNumber || '',
           ifscCode: customer.ifscCode || '',
         });
+        setCoCustomers(
+          Array.isArray(customer.coCustomers)
+            ? customer.coCustomers.map((c) => ({
+                ...emptyCoCustomer(),
+                ...c,
+                aadhaarCard: formatAadhaar(c.aadhaarCard || ''),
+                age: c.age ?? '',
+                nomineeAge: c.nomineeAge ?? '',
+              }))
+            : []
+        );
       }
     } catch {
       toast.error('Failed to load customer details');
@@ -216,6 +254,64 @@ const PlotCustomerFormPage = () => {
     }));
   };
 
+  // ── Co-Customers (Joint Applicants under same Customer ID) ──
+  const handleAddCoCustomer = () => {
+    setCoCustomers((prev) => [...prev, emptyCoCustomer()]);
+  };
+
+  const handleRemoveCoCustomer = (idx) => {
+    setCoCustomers((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const updateCoCustomerField = (idx, field, value) => {
+    setCoCustomers((prev) =>
+      prev.map((item, i) => {
+        if (i !== idx) return item;
+        const next = { ...item, [field]: value };
+        if (field === 'currentAddress' && item.sameAsCurrentAddress) {
+          next.permanentAddress = value;
+        }
+        if (field === 'sameAsCurrentAddress' && value) {
+          next.permanentAddress = item.currentAddress;
+        }
+        return next;
+      })
+    );
+  };
+
+  const handleCoCustomerMediaUpload = async (idx, field, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const key = `${idx}_${field}`;
+    try {
+      setCoUploading((prev) => ({ ...prev, [key]: true }));
+      const maxW = field === 'photo' ? 350 : 400;
+      const webpFile = await handleImage(maxW, file, 0.85);
+      const formData = new FormData();
+      formData.append('file', webpFile);
+      formData.append(
+        'folder',
+        field === 'photo' ? 'ems/plots/customers/photos' : 'ems/plots/customers/signatures'
+      );
+      const res = await apiClient({
+        url: 'plots/upload-media',
+        method: 'POST',
+        body: formData,
+      });
+      const url = res.data?.url || res.url;
+      if (url) {
+        updateCoCustomerField(idx, field, url);
+        toast.success(`Co-Customer #${idx + 1} ${field} uploaded (WebP)`);
+      }
+    } catch (err) {
+      console.error('Co-customer media upload error:', err);
+      toast.error(`Failed to upload co-customer ${field}`);
+    } finally {
+      setCoUploading((prev) => ({ ...prev, [key]: false }));
+      e.target.value = '';
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -229,11 +325,28 @@ const PlotCustomerFormPage = () => {
       return;
     }
 
+    for (let i = 0; i < coCustomers.length; i++) {
+      const co = coCustomers[i];
+      if (!co.name?.trim()) {
+        toast.warn(`Co-Customer #${i + 1}: Full name is required!`);
+        return;
+      }
+      if (!co.mobile?.trim() || co.mobile.trim().length !== 10) {
+        toast.warn(`Co-Customer #${i + 1}: Valid 10-digit mobile number is required!`);
+        return;
+      }
+    }
+
     try {
       const payload = {
         ...formState,
         age: formState.age ? Number(formState.age) : undefined,
         nomineeAge: formState.nomineeAge ? Number(formState.nomineeAge) : undefined,
+        coCustomers: coCustomers.map((co) => ({
+          ...co,
+          age: co.age ? Number(co.age) : undefined,
+          nomineeAge: co.nomineeAge ? Number(co.nomineeAge) : undefined,
+        })),
       };
 
       if (isEdit) {
@@ -696,6 +809,364 @@ const PlotCustomerFormPage = () => {
             </div>
           </div>
 
+          {/* Section 6: Co-Customers / Joint Applicants (Same Customer ID) */}
+          <div className="bg-white border border-slate-200 shadow-xs rounded-2xl p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                  <User size={16} className="text-teal-700" />
+                  6. Joint / Co-Customers (Same Customer ID)
+                </h2>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Add additional co-buyers/co-applicants under this same Customer ID with their own contact, KYC, guardian, nominee & bank details.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                startIcon={Plus}
+                onClick={handleAddCoCustomer}
+              >
+                Add Co-Customer
+              </Button>
+            </div>
+
+            {coCustomers.length === 0 ? (
+              <div className="p-4 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-center text-xs text-slate-500">
+                No co-customers added. Click <strong>Add Co-Customer</strong> to register multiple customers under this single Customer ID.
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {coCustomers.map((co, idx) => (
+                  <div
+                    key={idx}
+                    className="p-4 bg-slate-50/60 border border-slate-200 rounded-xl space-y-4"
+                  >
+                    <div className="flex items-center justify-between border-b border-slate-200/80 pb-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-slate-800">
+                          Co-Customer #{idx + 1}
+                        </span>
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-200/70 text-slate-700">
+                          Joint Applicant
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCoCustomer(idx)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-2 py-1 rounded-lg transition cursor-pointer"
+                      >
+                        <Trash2 size={13} />
+                        <span>Remove</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <Input
+                        label="Full Customer Name"
+                        required
+                        placeholder="Enter co-customer full name"
+                        value={co.name}
+                        onChange={(e) => updateCoCustomerField(idx, 'name', e.target.value)}
+                      />
+
+                      <GuardianInput
+                        label="Relationship & Relative Name"
+                        relation={co.relationType}
+                        onRelationChange={(rel) => updateCoCustomerField(idx, 'relationType', rel)}
+                        value={co.fatherOrHusbandName}
+                        onChange={(e) => updateCoCustomerField(idx, 'fatherOrHusbandName', e.target.value)}
+                        placeholder="Father / Husband full name"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                      <Input
+                        label="Mobile Number (10 digits)"
+                        required
+                        startIcon={Phone}
+                        type="tel"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        maxLength={10}
+                        placeholder="9876543210"
+                        value={co.mobile}
+                        onChange={(e) =>
+                          updateCoCustomerField(idx, 'mobile', e.target.value.replace(/\D/g, '').slice(0, 10))
+                        }
+                      />
+
+                      <Input
+                        label="Email Address"
+                        startIcon={Mail}
+                        type="email"
+                        placeholder="name@example.com"
+                        value={co.email}
+                        onChange={(e) => updateCoCustomerField(idx, 'email', e.target.value)}
+                      />
+
+                      <Select
+                        label="Gender"
+                        value={co.gender}
+                        onChange={(e) => updateCoCustomerField(idx, 'gender', e.target.value)}
+                        options={[
+                          { label: 'Male', value: 'Male' },
+                          { label: 'Female', value: 'Female' },
+                          { label: 'Other', value: 'Other' },
+                        ]}
+                      />
+
+                      <NumberInput
+                        label="Age (Years)"
+                        min={18}
+                        max={120}
+                        placeholder="e.g. 35"
+                        value={co.age}
+                        onChange={(e) => updateCoCustomerField(idx, 'age', e.target.value)}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <Input
+                        label="PAN Card Number"
+                        maxLength={10}
+                        placeholder="ABCDE1234F"
+                        value={co.panCard}
+                        onChange={(e) =>
+                          updateCoCustomerField(idx, 'panCard', e.target.value.toUpperCase().slice(0, 10))
+                        }
+                        className="uppercase tracking-widest font-mono font-bold"
+                      />
+
+                      <Input
+                        label="Aadhaar Card Number"
+                        maxLength={14}
+                        placeholder="1234 5678 9012"
+                        value={co.aadhaarCard}
+                        onChange={(e) =>
+                          updateCoCustomerField(idx, 'aadhaarCard', formatAadhaar(e.target.value))
+                        }
+                        className="tracking-widest font-mono font-bold"
+                      />
+                    </div>
+
+                    {/* Co-Customer Address */}
+                    <div className="space-y-2.5">
+                      <div className="flex flex-col gap-1">
+                        <label className="text-xs font-semibold text-slate-700 tracking-wide">
+                          Current Residential Address
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={co.currentAddress}
+                          onChange={(e) => updateCoCustomerField(idx, 'currentAddress', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-teal-500 focus:border-teal-600 outline-none transition text-slate-800 resize-none"
+                          placeholder="Present residential address..."
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          id={`coSameAddress_${idx}`}
+                          checked={co.sameAsCurrentAddress}
+                          onChange={(e) =>
+                            updateCoCustomerField(idx, 'sameAsCurrentAddress', e.target.checked)
+                          }
+                          className="w-4 h-4 text-teal-600 rounded border-slate-300 focus:ring-teal-500 cursor-pointer"
+                        />
+                        <label
+                          htmlFor={`coSameAddress_${idx}`}
+                          className="text-xs font-medium text-slate-700 cursor-pointer select-none"
+                        >
+                          Permanent Address is same as Current Address
+                        </label>
+                      </div>
+
+                      <div className="flex flex-col gap-1">
+                        <label className="text-xs font-semibold text-slate-700 tracking-wide">
+                          Permanent Address
+                        </label>
+                        <textarea
+                          rows={2}
+                          disabled={co.sameAsCurrentAddress}
+                          value={co.permanentAddress}
+                          onChange={(e) => updateCoCustomerField(idx, 'permanentAddress', e.target.value)}
+                          className={`w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-teal-500 focus:border-teal-600 outline-none transition text-slate-800 resize-none ${
+                            co.sameAsCurrentAddress ? 'bg-slate-100 opacity-70 cursor-not-allowed' : ''
+                          }`}
+                          placeholder="Permanent native address..."
+                        />
+                      </div>
+                    </div>
+
+                    {/* Co-Customer Nominee */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                      <Input
+                        label="Nominee Name"
+                        placeholder="Full name of nominee"
+                        value={co.nomineeName}
+                        onChange={(e) => updateCoCustomerField(idx, 'nomineeName', e.target.value)}
+                      />
+                      <Input
+                        label="Nominee Relationship"
+                        placeholder="e.g. Spouse, Son"
+                        value={co.nomineeRelation}
+                        onChange={(e) => updateCoCustomerField(idx, 'nomineeRelation', e.target.value)}
+                      />
+                      <NumberInput
+                        label="Nominee Age (Years)"
+                        min={1}
+                        max={120}
+                        placeholder="e.g. 30"
+                        value={co.nomineeAge}
+                        onChange={(e) => updateCoCustomerField(idx, 'nomineeAge', e.target.value)}
+                      />
+                    </div>
+
+                    {/* Co-Customer Bank Details */}
+                    <div className="p-3 bg-white border border-slate-200 rounded-xl space-y-3">
+                      <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                        <Building2 size={14} className="text-teal-700" />
+                        <span>Bank Account Details (Optional)</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <Input
+                          label="Account Holder Name"
+                          size="sm"
+                          placeholder="Name as per passbook"
+                          value={co.accountHolderName}
+                          onChange={(e) => updateCoCustomerField(idx, 'accountHolderName', e.target.value)}
+                        />
+                        <Input
+                          label="Bank Name"
+                          size="sm"
+                          placeholder="e.g. SBI, HDFC"
+                          value={co.bankName}
+                          onChange={(e) => updateCoCustomerField(idx, 'bankName', e.target.value)}
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <Input
+                          label="Account Number"
+                          size="sm"
+                          type="tel"
+                          inputMode="numeric"
+                          placeholder="Account number"
+                          value={co.accountNumber}
+                          onChange={(e) =>
+                            updateCoCustomerField(idx, 'accountNumber', e.target.value.replace(/\D/g, ''))
+                          }
+                          className="font-mono"
+                        />
+                        <Input
+                          label="IFSC Code"
+                          size="sm"
+                          maxLength={11}
+                          placeholder="SBIN0001234"
+                          value={co.ifscCode}
+                          onChange={(e) =>
+                            updateCoCustomerField(idx, 'ifscCode', e.target.value.toUpperCase())
+                          }
+                          className="uppercase font-mono"
+                        />
+                        <Input
+                          label="Bank Branch"
+                          size="sm"
+                          placeholder="Branch locality"
+                          value={co.bankBranch}
+                          onChange={(e) => updateCoCustomerField(idx, 'bankBranch', e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Co-Customer Photo & Signature */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="p-3 bg-white border border-slate-200 rounded-xl flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-bold text-slate-700">Passport Photo</p>
+                          <label className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 bg-slate-50 border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer">
+                            <Camera size={13} className="text-teal-700" />
+                            <span>
+                              {coUploading[`${idx}_photo`]
+                                ? 'Compressing...'
+                                : co.photo
+                                ? 'Change'
+                                : 'Upload'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => handleCoCustomerMediaUpload(idx, 'photo', e)}
+                              disabled={Boolean(coUploading[`${idx}_photo`])}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+                        {co.photo && (
+                          <div className="relative w-14 h-16 rounded-lg overflow-hidden border border-slate-200 shrink-0">
+                            <img
+                              src={cloudinaryUrl(co.photo, { format: 'webp', width: 100, height: 120, crop: 'fill' })}
+                              alt={`Co-Customer ${idx + 1} Photo`}
+                              className="w-full h-full object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => updateCoCustomerField(idx, 'photo', '')}
+                              className="absolute top-0.5 right-0.5 p-0.5 bg-rose-600 text-white rounded cursor-pointer"
+                            >
+                              <Trash2 size={10} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="p-3 bg-white border border-slate-200 rounded-xl flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-bold text-slate-700">Signature</p>
+                          <label className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 bg-slate-50 border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer">
+                            <PenTool size={13} className="text-teal-700" />
+                            <span>
+                              {coUploading[`${idx}_signature`]
+                                ? 'Compressing...'
+                                : co.signature
+                                ? 'Change'
+                                : 'Upload'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => handleCoCustomerMediaUpload(idx, 'signature', e)}
+                              disabled={Boolean(coUploading[`${idx}_signature`])}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+                        {co.signature && (
+                          <div className="relative w-24 h-12 rounded-lg overflow-hidden border border-slate-200 bg-white shrink-0 p-1">
+                            <img
+                              src={cloudinaryUrl(co.signature, { format: 'webp', width: 180, height: 90, crop: 'fit' })}
+                              alt={`Co-Customer ${idx + 1} Signature`}
+                              className="w-full h-full object-contain"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => updateCoCustomerField(idx, 'signature', '')}
+                              className="absolute top-0.5 right-0.5 p-0.5 bg-rose-600 text-white rounded cursor-pointer"
+                            >
+                              <Trash2 size={10} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* Action Buttons */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
             <Button
@@ -712,7 +1183,13 @@ const PlotCustomerFormPage = () => {
               loading={submitLoading}
               disabled={!formState.sponsorId}
             >
-              {submitLoading ? 'Saving Customer...' : isEdit ? 'Update Customer Record' : 'Register Customer'}
+              {submitLoading
+                ? 'Saving Customer...'
+                : isEdit
+                ? 'Update Customer Record'
+                : coCustomers.length > 0
+                ? `Register Customer (${1 + coCustomers.length} Customers)`
+                : 'Register Customer'}
             </Button>
           </div>
         </div>

@@ -16,6 +16,7 @@ import {
 import Modalbox from '../../../../components/custommodal/Modalbox';
 import { SearchableSelect, DateInput, Input, Button, Select } from '../../../../components/ui';
 import DocumentPreviewModal from './DocumentPreviewModal';
+import BrokerCommissionSection from './BrokerCommissionSection';
 import api from '../../../../api/axios';
 import { toast } from '../../../../utils/toast';
 
@@ -30,9 +31,11 @@ const EditAgreementModal = ({
   sellers = [],
   purchasers = [],
   projects = [],
+  brokers = [],
   fetchSellers,
   fetchPurchasers,
   fetchProjects,
+  fetchBrokers,
 }) => {
   const [activeChaudhiIdx, setActiveChaudhiIdx] = useState(null);
   const [uploadingIdx, setUploadingIdx] = useState(null);
@@ -927,6 +930,21 @@ const EditAgreementModal = ({
               ))}
             </div>
           </div>
+
+          <BrokerCommissionSection
+            brokerId={editAgrForm.brokerId || ''}
+            stages={editAgrForm.brokerCommissionStages || []}
+            totalAgreementAmount={(editAgrForm.landParcels || []).reduce(
+              (sum, p) => sum + (Number(p.totalAmount) || 0),
+              0
+            )}
+            brokers={brokers}
+            fetchBrokers={fetchBrokers}
+            onBrokerChange={(val) => setEditAgrForm((prev) => ({ ...prev, brokerId: val }))}
+            onStagesChange={(nextStages) =>
+              setEditAgrForm((prev) => ({ ...prev, brokerCommissionStages: nextStages }))
+            }
+          />
 
           {/* ── SECTION 4: MULTI-DOCUMENT ATTACHMENTS ── */}
           <div className="space-y-3">

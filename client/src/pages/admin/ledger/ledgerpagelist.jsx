@@ -31,12 +31,12 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
     const [typeFilter, setTypeFilter] = useState("all");
     const [balanceFilter, setBalanceFilter] = useState("all");
     const [sortBy, setSortBy] = useState("name_asc");
-    const showTypeColumn = category !== 'employee' && category !== 'seller' && category !== 'kisan';
+    const showTypeColumn = category !== 'employee' && category !== 'seller' && category !== 'kisan' && category !== 'broker';
     const navigate = useNavigate();
 
     const profile = useSelector((state) => state.user?.profile);
     const isSuperAdmin = ['superadmin', 'grant', 'developer'].includes(profile?.role?.toLowerCase());
-    const isEntityLedgerCategory = ['employee', 'seller', 'kisan', 'branch_partner', 'partner', 'associate'].includes(category);
+    const isEntityLedgerCategory = ['employee', 'seller', 'kisan', 'broker', 'branch_partner', 'partner', 'associate'].includes(category);
     const canCreateLedger = isSuperAdmin || hasPermission(profile, 'ledger', 2);
     const canEditLedger = !isEntityLedgerCategory && (isSuperAdmin || hasPermission(profile, 'ledger', 3) || hasPermission(profile, 'commission_ledger_action', 3));
     const canDeleteLedger = !isEntityLedgerCategory && (isSuperAdmin || hasPermission(profile, 'ledger', 4) || hasPermission(profile, 'commission_ledger_action', 4));
@@ -85,7 +85,7 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
     }, [category]);
 
     const isPureBranchLedger = (l) =>
-        l?.ledgerType === 'branch' || (Boolean(l?.branchId) && !l?.employeeId && !l?.sponsorId && !l?.kisanSellerId);
+        l?.ledgerType === 'branch' || (Boolean(l?.branchId) && !l?.employeeId && !l?.sponsorId && !l?.kisanSellerId && !l?.landBrokerId);
 
     const getSponsorTier = (l) => {
         if (isPureBranchLedger(l)) {
@@ -138,11 +138,13 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
             const isUserCash = l.ledgerType === 'user_cash' || l.ledgerType === 'bank' || l.ledgerType === 'cash';
             const isEmployee = (l.ledgerType === 'employee' || Boolean(l.employeeId)) && !isUserCash;
             const isKisan = l.ledgerType === 'kisan' || Boolean(l.kisanSellerId);
+            const isBroker = l.ledgerType === 'broker' || Boolean(l.landBrokerId);
             const isSponsor = l.ledgerType === 'sponsor' || Boolean(l.sponsorId);
             const tier = getSponsorTier(l);
 
-            if (category === 'employee') return isEmployee && !isSponsor && !isKisan;
+            if (category === 'employee') return isEmployee && !isSponsor && !isKisan && !isBroker;
             if (category === 'seller' || category === 'kisan') return isKisan;
+            if (category === 'broker') return isBroker;
             if (category === 'associate') return tier === 'associate';
             if (category === 'partner') return tier === 'partner';
             if (category === 'branch_partner') return tier === 'branch_partner';
@@ -161,7 +163,9 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
             result = result.filter((l) =>
                 (l.name && l.name.toLowerCase().includes(lower)) ||
                 (l.empId && String(l.empId).toLowerCase().includes(lower)) ||
-                (l.kisanSellerId?.panNumber && String(l.kisanSellerId.panNumber).toLowerCase().includes(lower))
+                (l.kisanSellerId?.panNumber && String(l.kisanSellerId.panNumber).toLowerCase().includes(lower)) ||
+                (l.landBrokerId?.brokerId && String(l.landBrokerId.brokerId).toLowerCase().includes(lower)) ||
+                (l.landBrokerId?.panNumber && String(l.landBrokerId.panNumber).toLowerCase().includes(lower))
             );
         }
 
@@ -351,6 +355,7 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
     const pageTitles = {
         employee: "Employee Financial Ledgers",
         seller: "Seller Land Purchase Ledgers",
+        broker: "Broker Financial Ledgers",
         associate: "Business Associates Commission Ledgers",
         partner: "Business Partners Commission Ledgers",
         branch_partner: "Branch Partners Commission Ledgers",
@@ -601,19 +606,11 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
                                                             ? 'Business Partner'
                                                             : (l.ledgerType || 'Custom');
 
-                                    const tagClass = isBranch
-                                        ? 'bg-teal-50 text-teal-800 border border-teal-200'
+                                    const tagClass = isKisan
+                                        ? 'bg-amber-50 text-amber-800 border border-amber-200'
                                         : isEmp
-                                            ? 'bg-blue-50 text-blue-700 border border-blue-100'
-                                            : isKisan
-                                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                                : isBranchPartner
-                                                    ? 'bg-teal-50 text-teal-800 border border-teal-200'
-                                                    : isAssociate
-                                                        ? 'bg-purple-50 text-purple-700 border border-purple-100'
-                                                        : isPartner
-                                                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                                            : 'bg-slate-50 text-slate-700 border border-slate-200';
+                                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                            : 'bg-slate-100 text-slate-700 border border-slate-200';
 
                                     return (
                                         <div
@@ -682,7 +679,7 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
                                                         <MoreVertical size={16} />
                                                     </button>
                                                     {activeMenuId === l._id && (
-                                                        <div className="absolute right-0 mt-1 w-32 bg-white rounded-lg shadow-xl border border-slate-200 py-1 z-50 animate-in fade-in zoom-in-95 duration-100">
+                                                        <div className="absolute right-0 mt-1 w-32 bg-white rounded-lg shadow-md border border-slate-200 py-1 z-50 animate-in fade-in zoom-in-95 duration-100">
                                                             <button
                                                                 type="button"
                                                                 onClick={(e) => {
@@ -694,7 +691,7 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
                                                             >
                                                                 <Eye size={14} /> View Statement
                                                             </button>
-                                                            {category !== 'employee' && category !== 'seller' && category !== 'kisan' && (
+                                                            {category !== 'employee' && category !== 'seller' && category !== 'kisan' && category !== 'broker' && (
                                                                 <button
                                                                     type="button"
                                                                     onClick={(e) => {
@@ -818,19 +815,11 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
                                                                 ? 'Business Partner'
                                                                 : (l.ledgerType || 'Custom');
 
-                                        const tagClass = isBranch
-                                            ? 'bg-teal-50 text-teal-800 border border-teal-200'
+                                        const tagClass = isKisan
+                                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
                                             : isEmp
-                                                ? 'bg-blue-50 text-blue-700 border border-blue-100'
-                                                : isKisan
-                                                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                                    : isBranchPartner
-                                                        ? 'bg-teal-50 text-teal-800 border border-teal-200'
-                                                        : isAssociate
-                                                            ? 'bg-purple-50 text-purple-700 border border-purple-100'
-                                                            : isPartner
-                                                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                                                : 'bg-slate-50 text-slate-700 border border-slate-200';
+                                                ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                                : 'bg-slate-100 text-slate-700 border border-slate-200';
 
                                         return (
                                             <tr
@@ -841,8 +830,8 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
                                                 <td className="px-6 py-3.5 whitespace-nowrap">
                                                     <div className="flex items-center gap-3">
                                                         {isBranch ? (
-                                                            <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-800 font-bold flex items-center justify-center border border-teal-200 shadow-xs">
-                                                                <Building2 className="w-4 h-4 text-teal-700" />
+                                                            <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 font-bold flex items-center justify-center border border-slate-200 shadow-xs">
+                                                                <Building2 className="w-4 h-4 text-slate-600" />
                                                             </div>
                                                         ) : avatarSrc ? (
                                                             <img
@@ -855,7 +844,7 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
                                                                 })}
                                                             />
                                                         ) : (
-                                                            <div className="w-9 h-9 rounded-full bg-teal-100 text-teal-800 font-bold flex items-center justify-center text-xs border border-teal-200">
+                                                            <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-bold flex items-center justify-center text-xs border border-slate-200">
                                                                 {l.name?.charAt(0)?.toUpperCase() || 'L'}
                                                             </div>
                                                         )}
@@ -900,7 +889,7 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
                                                 </td>
                                                 <td className="px-6 py-3.5 whitespace-nowrap text-center" onClick={(e) => e.stopPropagation()}>
                                                     <div className="flex items-center justify-center gap-1.5">
-                                                        {category !== 'employee' && category !== 'seller' && category !== 'kisan' && (
+                                                        {category !== 'employee' && category !== 'seller' && category !== 'kisan' && category !== 'broker' && (
                                                             <button
                                                                 type="button"
                                                                 title="Pay / Create Voucher"
@@ -915,7 +904,7 @@ const LedgerListPage = ({ category = "all", defaultView = "table" }) => {
                                                             type="button"
                                                             title="View Ledger Statement"
                                                             onClick={() => handleNavigate(l)}
-                                                            className="p-1.5 rounded-lg text-teal-700 bg-teal-50 hover:bg-teal-100 hover:text-teal-900 border border-teal-200 transition-colors cursor-pointer"
+                                                            className="p-1.5 rounded-lg text-slate-600 bg-slate-50 hover:bg-slate-100 hover:text-slate-900 border border-slate-200 transition-colors cursor-pointer"
                                                         >
                                                             <Eye size={14} />
                                                         </button>

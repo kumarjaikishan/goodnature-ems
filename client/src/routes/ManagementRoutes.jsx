@@ -31,6 +31,7 @@ const PayslipPrintPage = lazy(() => import('../pages/common/payroll/payrollprint
 const EmployeeAdvancePage = lazy(() => import('../pages/advance/advance'));
 const EmployeeLedgerPage = lazy(() => import('../pages/admin/ledger/EmployeeLedgerPage'));
 const SellerLedgerPage = lazy(() => import('../pages/admin/ledger/SellerLedgerPage'));
+const BrokerLedgerPage = lazy(() => import('../pages/admin/ledger/BrokerLedgerPage'));
 const BusinessAssociateLedgerPage = lazy(() => import('../pages/admin/ledger/BusinessAssociateLedgerPage'));
 const BusinessPartnerLedgerPage = lazy(() => import('../pages/admin/ledger/BusinessPartnerLedgerPage'));
 const BranchPartnerLedgerPage = lazy(() => import('../pages/admin/ledger/BranchPartnerLedgerPage'));
@@ -76,6 +77,7 @@ const PlotIncentiveProcessPage = lazy(() => import('../pages/plots/incentives/Pl
 const PlotPurchasePage = lazy(() => import('../pages/plots/purchase/PlotPurchasePage'));
 const LandSellersMasterPage = lazy(() => import('../pages/plots/purchase/LandSellersMasterPage'));
 const PurchasersMasterPage = lazy(() => import('../pages/plots/purchase/PurchasersMasterPage'));
+const BrokersMasterPage = lazy(() => import('../pages/plots/purchase/BrokersMasterPage'));
 const PlotKisanLedgerPage = lazy(() => import('../pages/plots/purchase/PlotKisanLedgerPage'));
 const PlotBookingEditPage = lazy(() => import('../pages/plots/booking/PlotBookingEditPage'));
 const PlotBookingLedgerPage = lazy(() => import('../pages/plots/booking/PlotBookingLedgerPage'));
@@ -114,13 +116,14 @@ const ManagementRoutes = () => (
       <Route path="ledger" element={<Navigate to="/dashboard/ledger/banks" replace />} />
       <Route path="ledger/employees" element={<RoutePermissionGuard resource="employee_ledger" action={1}><EmployeeLedgerPage /></RoutePermissionGuard>} />
       <Route path="ledger/sellers" element={<RoutePermissionGuard resource="kisan_ledger" action={1}><SellerLedgerPage /></RoutePermissionGuard>} />
+      <Route path="ledger/brokers" element={<RoutePermissionGuard resource="broker_ledger" action={1}><BrokerLedgerPage /></RoutePermissionGuard>} />
       <Route path="ledger/business-associates" element={<RoutePermissionGuard resource="associate_ledger" action={1}><BusinessAssociateLedgerPage /></RoutePermissionGuard>} />
       <Route path="ledger/business-partners" element={<RoutePermissionGuard resource="partner_ledger" action={1}><BusinessPartnerLedgerPage /></RoutePermissionGuard>} />
       <Route path="ledger/branch-partners" element={<RoutePermissionGuard resource="branch_ledger" action={1}><BranchPartnerLedgerPage /></RoutePermissionGuard>} />
       <Route path="ledger/banks" element={<RoutePermissionGuard resource="bank_ledger" action={1}><BankLedgersPage /></RoutePermissionGuard>} />
       <Route path="ledger/cash-accounts" element={<RoutePermissionGuard resource="cash_ledger" action={1}><CashLedgersPage /></RoutePermissionGuard>} />
       <Route path="ledger/transfers" element={<RoutePermissionGuard resource="fund_transfer" action={1}><FundTransfersPage /></RoutePermissionGuard>} />
-      <Route path="ledger/:id" element={<RoutePermissionGuard resource={["ledger", "cash_ledger", "bank_ledger", "employee_ledger", "kisan_ledger", "associate_ledger", "partner_ledger", "branch_ledger"]} action={1}><LedgerDetailPage /></RoutePermissionGuard>} />
+      <Route path="ledger/:id" element={<RoutePermissionGuard resource={["ledger", "cash_ledger", "bank_ledger", "employee_ledger", "kisan_ledger", "broker_ledger", "associate_ledger", "partner_ledger", "branch_ledger"]} action={1}><LedgerDetailPage /></RoutePermissionGuard>} />
       <Route path="performance" element={<RoutePermissionGuard resource="attandence" action={1}><AttenPerformance /></RoutePermissionGuard>} />
       <Route path="performance/:userid" element={<RoutePermissionGuard resource="attandence" action={1}><AttenPerformance /></RoutePermissionGuard>} />
       <Route path="payroll" element={<RoutePermissionGuard resource="salary" action={1}><PayrollPage /></RoutePermissionGuard>} />
@@ -131,10 +134,12 @@ const ManagementRoutes = () => (
       <Route path="vouchers/:id" element={<RoutePermissionGuard resource="voucher" action={1}><VoucherDetails /></RoutePermissionGuard>} />
       <Route path="account/employee-pay" element={<RoutePermissionGuard resource="employee_pay" action={1}><DirectPayPage mode="employee" /></RoutePermissionGuard>} />
       <Route path="account/seller-pay" element={<RoutePermissionGuard resource="seller_pay" action={1}><DirectPayPage mode="seller" /></RoutePermissionGuard>} />
+      <Route path="account/broker-pay" element={<RoutePermissionGuard resource="broker_pay" action={1}><DirectPayPage mode="broker" /></RoutePermissionGuard>} />
 
       <Route path="plots/purchase" element={<RoutePermissionGuard resource={["plot_purchase", "plot_inventory"]} action={1}><PlotPurchasePage /></RoutePermissionGuard>} />
       <Route path="plots/sellers" element={<RoutePermissionGuard resource={["kisan_seller", "kisan_ledger", "plot_purchase", "plot_inventory"]} action={1}><LandSellersMasterPage /></RoutePermissionGuard>} />
       <Route path="plots/purchasers" element={<RoutePermissionGuard resource={["purchasers_master", "plot_purchase", "plot_inventory"]} action={1}><PurchasersMasterPage /></RoutePermissionGuard>} />
+      <Route path="plots/brokers" element={<RoutePermissionGuard resource={["brokers_master", "plot_purchase", "plot_inventory"]} action={1}><BrokersMasterPage /></RoutePermissionGuard>} />
       <Route path="plots/purchase/:id/ledger" element={<RoutePermissionGuard resource="kisan_ledger" action={1}><PlotKisanLedgerPage /></RoutePermissionGuard>} />
       <Route path="plots/agreements" element={<RoutePermissionGuard resource={["plot_purchase", "plot_inventory"]} action={1}><PlotPurchasePage /></RoutePermissionGuard>} />
       <Route path="plots/kisan-land" element={<RoutePermissionGuard resource={["plot_purchase", "plot_inventory"]} action={1}><PlotPurchasePage /></RoutePermissionGuard>} />

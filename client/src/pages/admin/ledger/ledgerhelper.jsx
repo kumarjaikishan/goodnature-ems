@@ -61,7 +61,7 @@ export const getLedgerColumns = (handleEdit, handleDelete, employee, navigate, i
                         paymentModeStyle = 'bg-blue-50 text-blue-700 border-blue-200';
                     } else if (raw === 'UPI' || raw === 'ONLINE') {
                         paymentModeLabel = '📱 UPI / Online';
-                        paymentModeStyle = 'bg-violet-50 text-violet-700 border-violet-200';
+                        paymentModeStyle = 'bg-teal-50 text-teal-700 border-teal-200';
                     } else if (['CHEQUE', 'DD'].includes(raw)) {
                         paymentModeLabel = '📄 Cheque / DD';
                         paymentModeStyle = 'bg-amber-50 text-amber-700 border-amber-200';
@@ -76,7 +76,7 @@ export const getLedgerColumns = (handleEdit, handleDelete, employee, navigate, i
                         paymentModeStyle = 'bg-blue-50 text-blue-700 border-blue-200';
                     } else if (raw === 'upi') {
                         paymentModeLabel = '📱 UPI / Online';
-                        paymentModeStyle = 'bg-violet-50 text-violet-700 border-violet-200';
+                        paymentModeStyle = 'bg-teal-50 text-teal-700 border-teal-200';
                     } else if (['chq', 'cheque', 'dd'].includes(raw)) {
                         paymentModeLabel = '📄 Cheque / DD';
                         paymentModeStyle = 'bg-amber-50 text-amber-700 border-amber-200';
@@ -208,7 +208,7 @@ export const getLedgerColumns = (handleEdit, handleDelete, employee, navigate, i
                     return (
                         <div className="flex items-center gap-1 w-full">
                             <span
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-violet-700 bg-violet-50 border border-violet-200 px-2 py-0.5 rounded-md whitespace-nowrap cursor-pointer hover:bg-violet-100 shadow-xs transition"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md whitespace-nowrap cursor-pointer hover:bg-teal-100 shadow-xs transition"
                                 title="Created by Payroll. Edit from Payroll module."
                                 onClick={() => {
                                     if (row.referenceId) {
@@ -216,7 +216,7 @@ export const getLedgerColumns = (handleEdit, handleDelete, employee, navigate, i
                                     }
                                 }}
                             >
-                                <Lock size={10} className="text-violet-600 shrink-0" />
+                                <Lock size={10} className="text-teal-600 shrink-0" />
                                 Payroll
                             </span>
                             {devDeleteBtn}

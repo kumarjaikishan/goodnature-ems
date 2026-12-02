@@ -14,6 +14,7 @@ import {
   Trash2,
   Paperclip,
   Layers,
+  UserCheck,
 } from 'lucide-react';
 
 const KisanAgreementsTable = ({
@@ -34,6 +35,7 @@ const KisanAgreementsTable = ({
   openCreateDeedModal,
   loadAgreementDetails,
   openEditAgreement,
+  openBrokerModal,
   handleDeleteAgreement,
 }) => {
   const navigate = useNavigate();
@@ -333,32 +335,45 @@ const KisanAgreementsTable = ({
                             </button>
                           </div>
 
-                          {/* Row 2: Edit, Delete */}
-                          {(canUpdateAgreement || canDeleteAgreement) && (
-                            <div className="flex items-center gap-1.5">
-                              {/* 4. Edit Agreement */}
-                              {canUpdateAgreement && (
-                                <button
-                                  onClick={() => openEditAgreement(agr)}
-                                  className="flex-1 px-2 py-1 bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 rounded-md font-medium text-[11px] transition cursor-pointer flex items-center justify-center gap-1"
-                                  title="Edit Land Agreement"
-                                >
-                                  <Edit3 size={12} className="text-amber-700" /> Edit
-                                </button>
-                              )}
+                          {/* Row 2: Broker, Edit, Delete */}
+                          <div className="flex items-center gap-1.5">
+                            {openBrokerModal && (
+                              <button
+                                onClick={() => openBrokerModal(agr)}
+                                className="flex-1 px-2 py-1 bg-white hover:bg-teal-50 text-teal-800 border border-teal-300 rounded-md font-medium text-[11px] transition cursor-pointer flex items-center justify-center gap-1"
+                                title={
+                                  agr.brokerName
+                                    ? `Broker: ${agr.brokerName} (${(agr.brokerCommissionStages || []).filter((s) => s.status === 'CREDITED').length}/${(agr.brokerCommissionStages || []).length || 4} Credited)`
+                                    : 'Attach Broker & Credit Commission Stages'
+                                }
+                              >
+                                <UserCheck size={12} className="text-teal-700" />
+                                {agr.brokerId
+                                  ? `Broker (${(agr.brokerCommissionStages || []).filter((s) => s.status === 'CREDITED').length}/${(agr.brokerCommissionStages || []).length || 4})`
+                                  : 'Broker'}
+                              </button>
+                            )}
 
-                              {/* 5. Delete Agreement */}
-                              {canDeleteAgreement && (
-                                <button
-                                  onClick={() => handleDeleteAgreement(agr)}
-                                  className="flex-1 px-2 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 rounded-md font-medium text-[11px] transition cursor-pointer flex items-center justify-center gap-1"
-                                  title="Delete Agreement"
-                                >
-                                  <Trash2 size={12} className="text-rose-600" /> Del
-                                </button>
-                              )}
-                            </div>
-                          )}
+                            {canUpdateAgreement && (
+                              <button
+                                onClick={() => openEditAgreement(agr)}
+                                className="flex-1 px-2 py-1 bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 rounded-md font-medium text-[11px] transition cursor-pointer flex items-center justify-center gap-1"
+                                title="Edit Land Agreement"
+                              >
+                                <Edit3 size={12} className="text-amber-700" /> Edit
+                              </button>
+                            )}
+
+                            {canDeleteAgreement && (
+                              <button
+                                onClick={() => handleDeleteAgreement(agr)}
+                                className="flex-1 px-2 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 rounded-md font-medium text-[11px] transition cursor-pointer flex items-center justify-center gap-1"
+                                title="Delete Agreement"
+                              >
+                                <Trash2 size={12} className="text-rose-600" /> Del
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </td>
                     </tr>

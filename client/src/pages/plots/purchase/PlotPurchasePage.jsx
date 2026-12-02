@@ -17,6 +17,8 @@ import EditDeedModal from './components/EditDeedModal';
 import RecordPaymentModal from './components/RecordPaymentModal';
 import KisanLedgersDrawer from './components/KisanLedgersDrawer';
 import ViewDeedModal from './components/ViewDeedModal';
+import BrokerCommissionModal from './components/BrokerCommissionModal';
+import { defaultBrokerStages } from './components/BrokerCommissionSection';
 import usePermission from '../../../utils/CheckPermission';
 
 const PlotPurchasePage = () => {
@@ -80,6 +82,10 @@ const PlotPurchasePage = () => {
   const [projects, setProjects] = useState([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
 
+  // Brokers Master State & Modal
+  const [brokers, setBrokers] = useState([]);
+  const [brokerModalAgr, setBrokerModalAgr] = useState(null);
+
   // Selected Agreement Detail Drawer / Modal
   const [selectedAgrId, setSelectedAgrId] = useState(null);
   const [detailData, setDetailData] = useState(null);
@@ -133,6 +139,8 @@ const PlotPurchasePage = () => {
         aadhaarNumber: '',
       },
     ],
+    brokerId: '',
+    brokerCommissionStages: defaultBrokerStages(),
     attachments: [],
   });
 
@@ -150,6 +158,8 @@ const PlotPurchasePage = () => {
     landParcels: [],
     farmers: [],
     purchasers: [],
+    brokerId: '',
+    brokerCommissionStages: defaultBrokerStages(),
     attachments: [],
   });
 
@@ -251,6 +261,17 @@ const PlotPurchasePage = () => {
     }
   };
 
+  // Fetch Brokers master
+  const fetchBrokers = async () => {
+    try {
+      const res = await api.get('/plots/brokers');
+      const list = res.data?.data || res.data || [];
+      setBrokers(Array.isArray(list) ? list : []);
+    } catch {
+      // silent
+    }
+  };
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(search);
@@ -267,6 +288,7 @@ const PlotPurchasePage = () => {
     fetchSellers();
     fetchPurchasers();
     fetchProjects();
+    fetchBrokers();
   }, []);
 
   // Load Agreement Full Ledgers
@@ -426,6 +448,20 @@ const PlotPurchasePage = () => {
             address: '',
           },
         ],
+      brokerId: agr.brokerId?._id || agr.brokerId || '',
+      brokerCommissionStages:
+        Array.isArray(agr.brokerCommissionStages) && agr.brokerCommissionStages.length > 0
+          ? agr.brokerCommissionStages.map((s, idx) => ({
+              _id: s._id,
+              stageNumber: s.stageNumber || idx + 1,
+              stageName: s.stageName || `Stage ${idx + 1}`,
+              commissionType: s.commissionType || 'PERCENT',
+              value: s.value ?? '',
+              amount: s.amount || 0,
+              status: s.status || 'PENDING',
+              creditedAt: s.creditedAt || null,
+            }))
+          : defaultBrokerStages(),
       attachments,
     });
     setEditAgrOpen(true);
@@ -679,6 +715,7 @@ const PlotPurchasePage = () => {
             openPaymentModal={openPaymentModal}
             loadAgreementDetails={loadAgreementDetails}
             openEditAgreement={openEditAgreement}
+            openBrokerModal={(agr) => setBrokerModalAgr(agr)}
             handleDeleteAgreement={handleDeleteAgreement}
           />
         )}
@@ -709,9 +746,11 @@ const PlotPurchasePage = () => {
           sellers={sellers}
           purchasers={purchasers}
           projects={projects}
+          brokers={brokers}
           fetchSellers={fetchSellers}
           fetchPurchasers={fetchPurchasers}
           fetchProjects={fetchProjects}
+          fetchBrokers={fetchBrokers}
         />
 
         <EditAgreementModal
@@ -725,9 +764,22 @@ const PlotPurchasePage = () => {
           sellers={sellers}
           purchasers={purchasers}
           projects={projects}
+          brokers={brokers}
           fetchSellers={fetchSellers}
           fetchPurchasers={fetchPurchasers}
           fetchProjects={fetchProjects}
+          fetchBrokers={fetchBrokers}
+        />
+
+        <BrokerCommissionModal
+          open={Boolean(brokerModalAgr)}
+          onClose={() => setBrokerModalAgr(null)}
+          agreement={brokerModalAgr}
+          onOpenEditAgreement={openEditAgreement}
+          onCredited={async (updatedAgr) => {
+            if (updatedAgr) setBrokerModalAgr(updatedAgr);
+            await fetchAgreements();
+          }}
         />
 
         <CreateDeedModal

@@ -1126,6 +1126,56 @@ const deletePurchaser = async (req, res, next) => {
   }
 };
 
+// ── Broker Master Directory ──
+const getBrokers = async (req, res, next) => {
+  try {
+    const brokers = await kisanLandService.getBrokers(req.query);
+    ApiResponse.success(res, brokers);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const createBroker = async (req, res, next) => {
+  try {
+    const broker = await kisanLandService.createBroker(req.body, req.user?._id || req.user?.id || null);
+    ApiResponse.success(res, broker, 'Broker added successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+const updateBroker = async (req, res, next) => {
+  try {
+    const broker = await kisanLandService.updateBroker(req.params.id, req.body, req.user?._id || req.user?.id || null);
+    ApiResponse.success(res, broker, 'Broker updated successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+const deleteBroker = async (req, res, next) => {
+  try {
+    const result = await kisanLandService.deleteBroker(req.params.id);
+    ApiResponse.success(res, result, 'Broker deleted successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+const creditBrokerCommissionStage = async (req, res, next) => {
+  try {
+    const result = await kisanLandService.creditBrokerCommissionStage(
+      req.params.id,
+      req.params.stageId,
+      req.user?._id || req.user?.id || null
+    );
+    ApiResponse.success(res, result, 'Broker commission stage credited to ledger successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
 // ── Plot Products & Fractional Units Controller Actions ──
 const getPlotProducts = async (req, res, next) => {
   try {
@@ -1496,6 +1546,11 @@ module.exports = {
   updatePurchaser,
   setDefaultPurchaser,
   deletePurchaser,
+  getBrokers,
+  createBroker,
+  updateBroker,
+  deleteBroker,
+  creditBrokerCommissionStage,
   // Restructuring & Refund Exports
   restructureBooking,
   processCustomerRefund,

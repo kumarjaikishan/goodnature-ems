@@ -520,47 +520,31 @@ const PlotReports = () => {
 
   return (
     <div className="p-6 bg-slate-50 min-h-screen space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">
-            {isReportsPage ? 'Plot Due Report' : 'Plot Bookings & Management'}
-          </h1>
-          <p className="text-slate-500 text-xs mt-0.5">
-            {isReportsPage
-              ? 'Comprehensive due reports and payment schedules.'
-              : 'Browse, verify, and export booking schedules, collections, and liability records.'}
-          </p>
+      {/* Page Header (Bookings only) */}
+      {!isReportsPage && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-800">
+              Plot Bookings & Management
+            </h1>
+            <p className="text-slate-500 text-xs mt-0.5">
+              Browse, verify, and export booking schedules, collections, and liability records.
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {canCreate && (
+              <Button
+                variant="primary"
+                size="md"
+                startIcon={Plus}
+                onClick={() => navigate('/dashboard/plots/booking/new')}
+              >
+                New Booking
+              </Button>
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {(activeTab === 'bookings' || activeTab === 'dues') && (
-            <Button
-              variant="secondary"
-              size="md"
-              startIcon={FileSpreadsheet}
-              loading={exporting}
-              disabled={
-                loading ||
-                exporting ||
-                (activeTab === 'bookings' ? allBookingsData.length === 0 : allDuesData.length === 0)
-              }
-              onClick={() => setExportModalOpen(true)}
-            >
-              {exporting ? 'Exporting...' : 'Export Excel'}
-            </Button>
-          )}
-          {canCreate && (
-            <Button
-              variant="primary"
-              size="md"
-              startIcon={Plus}
-              onClick={() => navigate('/dashboard/plots/booking/new')}
-            >
-              New Booking
-            </Button>
-          )}
-        </div>
-      </div>
+      )}
 
       {/* Filter Bar */}
       {!loading && (
@@ -574,6 +558,9 @@ const PlotReports = () => {
           setStatusFilter={setStatusFilter}
           balanceFilter={balanceFilter}
           setBalanceFilter={setBalanceFilter}
+          onOpenExportModal={() => setExportModalOpen(true)}
+          exporting={exporting}
+          exportDisabled={loading || (activeTab === 'bookings' ? allBookingsData.length === 0 : allDuesData.length === 0)}
         />
       )}
 

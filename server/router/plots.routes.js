@@ -256,6 +256,13 @@ router.put('/purchasers/:id', checkPermission(['purchasers_master', 'plot_purcha
 router.put('/purchasers/:id/set-default', checkPermission(['purchasers_master', 'plot_purchase', 'plot_inventory'], 3), ctrl.setDefaultPurchaser);
 router.delete('/purchasers/:id', checkPermission(['purchasers_master', 'plot_purchase', 'plot_inventory'], 4), ctrl.deletePurchaser);
 
+// ── Broker Directory Master ──
+router.get('/brokers', checkPermission(['brokers_master', 'plot_purchase', 'plot_inventory'], 1), ctrl.getBrokers);
+router.post('/brokers', checkPermission(['brokers_master', 'plot_purchase', 'plot_inventory'], 2), ctrl.createBroker);
+router.put('/brokers/:id', checkPermission(['brokers_master', 'plot_purchase', 'plot_inventory'], 3), ctrl.updateBroker);
+router.delete('/brokers/:id', checkPermission(['brokers_master', 'plot_purchase', 'plot_inventory'], 4), ctrl.deleteBroker);
+router.post('/kisan-agreements/:id/broker-commission/:stageId/credit', checkPermission(['plot_purchase', 'broker_ledger', 'brokers_master'], 2), ctrl.creditBrokerCommissionStage);
+
 // ── Project Master Directory ──
 router.get('/projects', (req, res, next) => {
   if (req.user?.role === 'sponsor') {

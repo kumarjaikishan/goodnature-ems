@@ -114,6 +114,7 @@ export const getSidebarMenuConfig = ({ role, company, user }) => {
             { menu: 'Vouchers', link: '/dashboard/vouchers', roles: OPERATIONAL_ROLES, resource: 'voucher' },
             { menu: 'Employee Pay', link: '/dashboard/account/employee-pay', roles: OPERATIONAL_ROLES, resource: 'employee_pay' },
             { menu: 'Seller Pay', link: '/dashboard/account/seller-pay', roles: OPERATIONAL_ROLES, resource: 'seller_pay' },
+            { menu: 'Broker Pay', link: '/dashboard/account/broker-pay', roles: OPERATIONAL_ROLES, resource: 'broker_pay' },
           ],
         },
         {
@@ -126,6 +127,7 @@ export const getSidebarMenuConfig = ({ role, company, user }) => {
             { menu: 'Fund Transfers', link: '/dashboard/ledger/transfers', roles: OPERATIONAL_ROLES, resource: 'fund_transfer' },
             { menu: 'Employee', link: '/dashboard/ledger/employees', roles: OPERATIONAL_ROLES, resource: 'employee_ledger' },
             { menu: 'Seller', link: '/dashboard/ledger/sellers', roles: OPERATIONAL_ROLES, resource: 'kisan_ledger' },
+            { menu: 'Broker', link: '/dashboard/ledger/brokers', roles: OPERATIONAL_ROLES, resource: 'broker_ledger' },
             { menu: 'Branch Partner', link: '/dashboard/ledger/branch-partners', roles: OPERATIONAL_ROLES, resource: 'branch_ledger' },
             { menu: 'Business Partner', link: '/dashboard/ledger/business-partners', roles: OPERATIONAL_ROLES, resource: 'partner_ledger' },
             { menu: 'Business Associate', link: '/dashboard/ledger/business-associates', roles: OPERATIONAL_ROLES, resource: 'associate_ledger' },
@@ -139,6 +141,7 @@ export const getSidebarMenuConfig = ({ role, company, user }) => {
             { menu: 'Plot Purchase', link: '/dashboard/plots/purchase', roles: OPERATIONAL_ROLES, resource: ['plot_purchase', 'plot_inventory'] },
             { menu: 'Land Seller', link: '/dashboard/plots/sellers', roles: OPERATIONAL_ROLES, resource: ['kisan_seller', 'kisan_ledger', 'plot_purchase', 'plot_inventory'] },
             { menu: 'Purchasers / Buyers', link: '/dashboard/plots/purchasers', roles: OPERATIONAL_ROLES, resource: ['purchasers_master', 'plot_purchase', 'plot_inventory'] },
+            { menu: 'Broker', link: '/dashboard/plots/brokers', roles: OPERATIONAL_ROLES, resource: ['brokers_master', 'plot_purchase', 'plot_inventory'] },
           ],
         },
         {

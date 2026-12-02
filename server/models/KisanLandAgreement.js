@@ -315,6 +315,21 @@ const registryDeedSchema = new mongoose.Schema(
   { _id: true }
 );
 
+const brokerCommissionStageSchema = new mongoose.Schema(
+  {
+    stageNumber: { type: Number, required: true },
+    stageName: { type: String, default: '', trim: true },
+    commissionType: { type: String, enum: ['PERCENT', 'AMOUNT'], default: 'PERCENT' },
+    value: { type: Number, default: 0, min: 0 },
+    amount: { type: Number, default: 0, min: 0 },
+    status: { type: String, enum: ['PENDING', 'CREDITED'], default: 'PENDING' },
+    creditedAt: { type: Date, default: null },
+    creditedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    ledgerEntryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Entry', default: null },
+  },
+  { _id: true }
+);
+
 const kisanLandAgreementSchema = new mongoose.Schema(
   {
     agreementNumber: {
@@ -402,6 +417,25 @@ const kisanLandAgreementSchema = new mongoose.Schema(
 
     // Buyers / Purchasers list (One or more)
     purchasers: [purchaserSchema],
+
+    // Optional Broker & 4-Stage Commission Plan (Credited explicitly per stage)
+    brokerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'LandBroker',
+      default: null,
+      index: true,
+    },
+    brokerName: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    brokerCode: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    brokerCommissionStages: [brokerCommissionStageSchema],
 
     // Document & File Attachments (Unlimited)
     attachments: [landAttachmentSchema],

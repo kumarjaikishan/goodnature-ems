@@ -448,36 +448,25 @@ const KisanSellersTable = ({
         icon={<Users size={20} />}
         maxWidth="max-w-3xl"
         footer={
-          <div className="flex items-center justify-between gap-2.5 w-full">
+          <div className="flex items-center justify-end gap-2.5 w-full">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              startIcon={<Plus size={14} />}
-              onClick={handleAddSellerRow}
+              onClick={() => setModalOpen(false)}
             >
-              Add Another Seller
+              Cancel
             </Button>
-            <div className="flex items-center gap-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setModalOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                form="kisan-seller-form"
-                variant="primary"
-                size="sm"
-                loading={submitting}
-                disabled={submitting}
-              >
-                {editingSeller ? 'Update Kisan / Seller' : `Save ${(form.sellers || []).length > 1 ? `(${form.sellers.length} Sellers)` : 'Kisan / Seller'}`}
-              </Button>
-            </div>
+            <Button
+              type="submit"
+              form="kisan-seller-form"
+              variant="primary"
+              size="sm"
+              loading={submitting}
+              disabled={submitting}
+            >
+              {editingSeller ? 'Update Kisan / Seller' : `Save ${(form.sellers || []).length > 1 ? `(${form.sellers.length} Sellers)` : 'Kisan / Seller'}`}
+            </Button>
           </div>
         }
       >
@@ -491,7 +480,7 @@ const KisanSellersTable = ({
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-slate-800">
-                      Seller #{idx + 1}
+                      Seller {idx + 1}
                     </span>
                     {idx === 0 && (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
@@ -615,6 +604,18 @@ const KisanSellersTable = ({
             ))}
           </div>
 
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              startIcon={<Plus size={14} />}
+              onClick={handleAddSellerRow}
+            >
+              Add more Seller
+            </Button>
+          </div>
+
           <div>
             <Input
               label="Address (Shared / Village)"
@@ -677,11 +678,11 @@ const KisanSellersTable = ({
                         <span className="font-bold text-slate-900 text-sm">{m.name || '-'}</span>
                         {idx === 0 ? (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
-                            Seller #1 (Primary)
+                            Seller 1 (Primary)
                           </span>
                         ) : (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                            Seller #{idx + 1}
+                            Seller {idx + 1}
                           </span>
                         )}
                       </div>

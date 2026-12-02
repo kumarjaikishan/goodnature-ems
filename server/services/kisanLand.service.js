@@ -4,6 +4,7 @@ const LandStockLedger = require('../models/LandStockLedger');
 const KisanLedger = require('../models/KisanLedger');
 const KisanSeller = require('../models/KisanSeller');
 const LandPurchaser = require('../models/LandPurchaser');
+const LandBroker = require('../models/LandBroker');
 const PlotProject = require('../models/PlotProject');
 const Counter = require('../models/Counter');
 const PlotBooking = require('../models/PlotBooking');
@@ -126,6 +127,52 @@ class KisanLandService {
   /**
    * 1. Create a new Kisan Land Agreement
    */
+  /**
+   * Helper: Build/recalculate 4-stage broker commission plan without auto-crediting.
+   * Preserves any stage already marked CREDITED.
+   */
+  _buildBrokerCommissionStages(rawStages, totalAgreementAmount = 0, existingStages = []) {
+    const dealAmount = Math.max(0, Number(totalAgreementAmount) || 0);
+    const existingByNum = new Map(
+      (Array.isArray(existingStages) ? existingStages : []).map((s) => [Number(s.stageNumber), s])
+    );
+    const defaultStageNames = ['Agreement', 'Position', 'Registration', 'Mutation'];
+    const incomingList = Array.isArray(rawStages) && rawStages.length > 0
+      ? rawStages
+      : defaultStageNames.map((stageName, idx) => ({
+          stageNumber: idx + 1,
+          stageName,
+          commissionType: 'PERCENT',
+          value: 0,
+        }));
+
+    return incomingList.map((s, idx) => {
+      const stageNumber = Number(s.stageNumber) || idx + 1;
+      const prev = existingByNum.get(stageNumber);
+      if (prev && prev.status === 'CREDITED') {
+        return prev;
+      }
+      const commissionType = s.commissionType === 'AMOUNT' ? 'AMOUNT' : 'PERCENT';
+      const value = Math.max(0, Number(s.value) || 0);
+      const amount =
+        commissionType === 'PERCENT'
+          ? Math.round(dealAmount * (value / 100) * 100) / 100
+          : Math.round(value * 100) / 100;
+
+      return {
+        stageNumber,
+        stageName: String(s.stageName || defaultStageNames[idx] || `Stage ${stageNumber}`).trim() || `Stage ${stageNumber}`,
+        commissionType,
+        value,
+        amount,
+        status: 'PENDING',
+        creditedAt: null,
+        creditedBy: null,
+        ledgerEntryId: null,
+      };
+    });
+  }
+
   async createAgreement(data, userId) {
     return withTransaction(async (session) => {
       const {
@@ -328,6 +375,19 @@ class KisanLandService {
         }
       }
 
+      let resolvedBrokerId = null;
+      let resolvedBrokerName = '';
+      let resolvedBrokerCode = '';
+      let parsedBrokerStages = [];
+      if (data.brokerId) {
+        const brokerDoc = await LandBroker.findById(data.brokerId).session(session || null);
+        if (!brokerDoc) throw ApiError.badRequest('Selected broker not found');
+        resolvedBrokerId = brokerDoc._id;
+        resolvedBrokerName = brokerDoc.name || '';
+        resolvedBrokerCode = brokerDoc.brokerId || '';
+        parsedBrokerStages = this._buildBrokerCommissionStages(data.brokerCommissionStages, calcAgreementAmount);
+      }
+
       const agreement = new KisanLandAgreement({
         agreementNumber,
         agreementDate: agreementDate ? new Date(agreementDate) : new Date(),
@@ -346,6 +406,10 @@ class KisanLandService {
         totalAgreementAmount: calcAgreementAmount,
         farmers: parsedFarmers,
         purchasers: parsedPurchasers,
+        brokerId: resolvedBrokerId,
+        brokerName: resolvedBrokerName,
+        brokerCode: resolvedBrokerCode,
+        brokerCommissionStages: parsedBrokerStages,
         attachments: parsedAttachments,
         registryDeeds: [],
         totalRegisteredDismil: 0,
@@ -691,6 +755,8 @@ class KisanLandService {
         { 'purchasers.mobile': { $regex: s, $options: 'i' } },
         { 'registryDeeds.deedNumber': { $regex: s, $options: 'i' } },
         { projectName: { $regex: s, $options: 'i' } },
+        { brokerName: { $regex: s, $options: 'i' } },
+        { brokerCode: { $regex: s, $options: 'i' } },
       ];
     }
     if (query.status) filter.status = query.status;
@@ -1184,6 +1250,35 @@ class KisanLandService {
             panNumber: p.panNumber ? p.panNumber.trim() : '',
             address: p.address ? p.address.trim() : '',
           }));
+      }
+
+      // 2c. Process Broker & 4-Stage Commission Plan (preserving CREDITED stages)
+      const hasAnyCreditedStage = (agreement.brokerCommissionStages || []).some((s) => s.status === 'CREDITED');
+      if (data.brokerId !== undefined) {
+        const nextBrokerIdStr = data.brokerId ? String(data.brokerId) : '';
+        const prevBrokerIdStr = agreement.brokerId ? String(agreement.brokerId) : '';
+        if (nextBrokerIdStr !== prevBrokerIdStr && hasAnyCreditedStage) {
+          throw ApiError.badRequest('Cannot change or remove Broker because one or more commission stages have already been credited.');
+        }
+        if (nextBrokerIdStr) {
+          const brokerDoc = await LandBroker.findById(nextBrokerIdStr).session(session || null);
+          if (!brokerDoc) throw ApiError.badRequest('Selected broker not found');
+          agreement.brokerId = brokerDoc._id;
+          agreement.brokerName = brokerDoc.name || '';
+          agreement.brokerCode = brokerDoc.brokerId || '';
+        } else {
+          agreement.brokerId = null;
+          agreement.brokerName = '';
+          agreement.brokerCode = '';
+          agreement.brokerCommissionStages = [];
+        }
+      }
+      if (agreement.brokerId && (Array.isArray(data.brokerCommissionStages) || totalAgreementAmount !== undefined || Array.isArray(landParcels))) {
+        agreement.brokerCommissionStages = this._buildBrokerCommissionStages(
+          Array.isArray(data.brokerCommissionStages) ? data.brokerCommissionStages : agreement.brokerCommissionStages,
+          agreement.totalAgreementAmount,
+          agreement.brokerCommissionStages
+        );
       }
 
       // 3. Process Attachments
@@ -1806,6 +1901,258 @@ class KisanLandService {
     }
     await doc.deleteOne();
     return { message: 'Purchaser deleted successfully' };
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // ── BROKER MASTER DIRECTORY ─────────────────────────────────────────────
+  // ═══════════════════════════════════════════════════════════════════════
+
+  async getBrokers(query = {}) {
+    const filter = {};
+    if (query.search) {
+      const regex = new RegExp(query.search.trim(), 'i');
+      filter.$or = [
+        { brokerId: regex },
+        { name: regex },
+        { guardianName: regex },
+        { mobile: regex },
+        { email: regex },
+        { aadhaarNumber: regex },
+        { panNumber: regex },
+        { address: regex },
+      ];
+    }
+    return LandBroker.find(filter).sort({ createdAt: -1 }).lean();
+  }
+
+  async createBroker(data, userId = null) {
+    if (!data.name || !data.name.trim()) {
+      throw new ApiError(400, 'Broker name is required');
+    }
+
+    return withTransaction(async (session) => {
+      const Ledger = require('../models/ledger');
+      const seq = await Counter.getNextSequence('LAND_BROKER_SEQ', session, 3);
+      const brokerId = `BRK-${seq}`;
+
+      const [doc] = await LandBroker.create(
+        [
+          {
+            brokerId,
+            name: data.name.trim(),
+            relation: data.relation ? data.relation.trim() : 'S/o',
+            guardianName: data.guardianName ? data.guardianName.trim() : '',
+            mobile: data.mobile ? data.mobile.trim() : '',
+            email: data.email ? data.email.trim() : '',
+            aadhaarNumber: data.aadhaarNumber ? data.aadhaarNumber.trim() : '',
+            panNumber: data.panNumber ? data.panNumber.trim().toUpperCase() : '',
+            address: data.address ? data.address.trim() : '',
+            bankDetails: {
+              bankName: data.bankDetails?.bankName?.trim() || '',
+              accountNumber: data.bankDetails?.accountNumber?.trim() || '',
+              ifscCode: data.bankDetails?.ifscCode?.trim().toUpperCase() || '',
+              branch: data.bankDetails?.branch?.trim() || '',
+            },
+            remarks: data.remarks ? data.remarks.trim() : '',
+            createdBy: userId,
+          },
+        ],
+        { session }
+      );
+
+      const [ledger] = await Ledger.create(
+        [
+          {
+            name: doc.name,
+            landBrokerId: doc._id,
+            empId: doc.brokerId,
+            ledgerType: 'broker',
+            isVoucherLedger: false,
+            userId,
+          },
+        ],
+        { session }
+      );
+
+      doc.ledgerId = ledger._id;
+      await doc.save({ session });
+
+      return doc;
+    });
+  }
+
+  async updateBroker(id, data, userId = null) {
+    return withTransaction(async (session) => {
+      const Ledger = require('../models/ledger');
+      const doc = await LandBroker.findById(id).session(session);
+      if (!doc) {
+        throw new ApiError(404, 'Broker not found');
+      }
+
+      if (data.name && data.name.trim()) doc.name = data.name.trim();
+      if (data.relation !== undefined) doc.relation = data.relation ? data.relation.trim() : 'S/o';
+      if (data.guardianName !== undefined) doc.guardianName = data.guardianName ? data.guardianName.trim() : '';
+      if (data.mobile !== undefined) doc.mobile = data.mobile ? data.mobile.trim() : '';
+      if (data.email !== undefined) doc.email = data.email ? data.email.trim() : '';
+      if (data.aadhaarNumber !== undefined) doc.aadhaarNumber = data.aadhaarNumber ? data.aadhaarNumber.trim() : '';
+      if (data.panNumber !== undefined) doc.panNumber = data.panNumber ? data.panNumber.trim().toUpperCase() : '';
+      if (data.address !== undefined) doc.address = data.address ? data.address.trim() : '';
+      if (data.bankDetails !== undefined) {
+        doc.bankDetails = {
+          bankName: data.bankDetails?.bankName?.trim() || '',
+          accountNumber: data.bankDetails?.accountNumber?.trim() || '',
+          ifscCode: data.bankDetails?.ifscCode?.trim().toUpperCase() || '',
+          branch: data.bankDetails?.branch?.trim() || '',
+        };
+      }
+      if (data.remarks !== undefined) doc.remarks = data.remarks ? data.remarks.trim() : '';
+      doc.updatedBy = userId;
+
+      await doc.save({ session });
+
+      // Ensure linked ledger exists & stays in sync
+      let ledger = await Ledger.findOne({ landBrokerId: doc._id }).session(session);
+      if (!ledger) {
+        const [createdLedger] = await Ledger.create(
+          [
+            {
+              name: doc.name,
+              landBrokerId: doc._id,
+              empId: doc.brokerId || '',
+              ledgerType: 'broker',
+              isVoucherLedger: false,
+              userId,
+            },
+          ],
+          { session }
+        );
+        doc.ledgerId = createdLedger._id;
+        await doc.save({ session });
+      } else if (ledger.name !== doc.name || (doc.brokerId && ledger.empId !== doc.brokerId)) {
+        ledger.name = doc.name;
+        if (doc.brokerId) ledger.empId = doc.brokerId;
+        await ledger.save({ session });
+      }
+
+      return doc;
+    });
+  }
+
+  async deleteBroker(id) {
+    return withTransaction(async (session) => {
+      const Ledger = require('../models/ledger');
+      const Entry = require('../models/entry');
+      const doc = await LandBroker.findById(id).session(session);
+      if (!doc) {
+        throw new ApiError(404, 'Broker not found');
+      }
+
+      const ledger = await Ledger.findOne({ landBrokerId: doc._id }).session(session);
+      if (ledger) {
+        const entryCount = await Entry.countDocuments({ ledgerId: ledger._id }).session(session);
+        if (entryCount > 0) {
+          throw new ApiError(400, `Cannot delete broker "${doc.name}". ${entryCount} ledger transaction(s) exist.`);
+        }
+        await Ledger.findByIdAndDelete(ledger._id).session(session);
+      }
+
+      await doc.deleteOne({ session });
+      return { message: 'Broker and linked ledger deleted successfully' };
+    });
+  }
+
+  /**
+   * Credit a single Broker Commission Stage into the attached Broker's Ledger
+   */
+  async creditBrokerCommissionStage(agreementId, stageId, userId = null) {
+    return withTransaction(async (session) => {
+      const Ledger = require('../models/ledger');
+      const accountingService = require('./accountingService');
+
+      const agreement = await KisanLandAgreement.findById(agreementId).session(session);
+      if (!agreement) {
+        throw ApiError.notFound('Agreement not found');
+      }
+      if (!agreement.brokerId) {
+        throw ApiError.badRequest('No broker is attached to this Plot Purchase agreement.');
+      }
+
+      const stage = (agreement.brokerCommissionStages || []).find(
+        (s) => String(s._id) === String(stageId) || String(s.stageNumber) === String(stageId)
+      );
+      if (!stage) {
+        throw ApiError.notFound('Commission stage not found on this agreement.');
+      }
+      if (stage.status === 'CREDITED') {
+        throw ApiError.badRequest(`${stage.stageName || `Stage ${stage.stageNumber}`} is already credited.`);
+      }
+
+      const dealAmount = Number(agreement.totalAgreementAmount || 0);
+      const val = Number(stage.value || 0);
+      const creditAmt =
+        stage.commissionType === 'PERCENT'
+          ? Math.round(dealAmount * (val / 100) * 100) / 100
+          : Math.round(val * 100) / 100;
+
+      if (!creditAmt || creditAmt <= 0) {
+        throw ApiError.badRequest('Stage commission amount must be greater than ₹0 before crediting.');
+      }
+
+      const broker = await LandBroker.findById(agreement.brokerId).session(session);
+      if (!broker) {
+        throw ApiError.notFound('Attached broker record not found.');
+      }
+
+      let brokerLedger = await Ledger.findOne({ landBrokerId: broker._id }).session(session);
+      if (!brokerLedger) {
+        const [createdLedger] = await Ledger.create(
+          [
+            {
+              name: broker.name,
+              landBrokerId: broker._id,
+              empId: broker.brokerId || '',
+              ledgerType: 'broker',
+              isVoucherLedger: false,
+              userId,
+            },
+          ],
+          { session }
+        );
+        brokerLedger = createdLedger;
+        broker.ledgerId = createdLedger._id;
+        await broker.save({ session });
+      }
+
+      const stageLabel = stage.stageName || `Stage ${stage.stageNumber}`;
+      const rateDesc =
+        stage.commissionType === 'PERCENT'
+          ? `${val}% of ₹${dealAmount.toLocaleString('en-IN')}`
+          : 'Fixed Amount';
+      const remarks = `Broker Commission | ${stageLabel} (${rateDesc}) | Agreement #${agreement.agreementNumber}${agreement.projectName ? ` | ${agreement.projectName}` : ''}`;
+
+      const entry = await accountingService.recordLedgerEntry(
+        {
+          ledgerId: brokerLedger._id,
+          date: new Date(),
+          type: 'CREDIT',
+          amount: creditAmt,
+          source: 'commission_fixed',
+          referenceId: agreement._id,
+          remarks,
+        },
+        session
+      );
+
+      stage.amount = creditAmt;
+      stage.status = 'CREDITED';
+      stage.creditedAt = new Date();
+      stage.creditedBy = userId;
+      stage.ledgerEntryId = entry._id;
+
+      await agreement.save({ session });
+
+      return { agreement, stage, entry };
+    });
   }
 
   // ═══════════════════════════════════════════════════════════════════════

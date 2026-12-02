@@ -98,10 +98,17 @@ const PlotCustomers = () => {
           ? `${row.relationType || 'Son of'} ${row.fatherOrHusbandName}`
           : '';
 
+        const coCustomersText = Array.isArray(row.coCustomers) && row.coCustomers.length > 0
+          ? row.coCustomers
+              .map((c) => `${c.name}${c.mobile ? ` (${c.mobile})` : ''}`)
+              .join(', ')
+          : '';
+
         return {
           'S.No': idx + 1,
           'Customer ID': row.customerId || row.customerCode || 'N/A',
           'Customer Name': row.name || '',
+          'Co-Customers': coCustomersText,
           'Mobile': row.mobile || '',
           'Email': row.email || '',
           'Gender': row.gender || '',
@@ -122,6 +129,7 @@ const PlotCustomers = () => {
         'S.No': 'TOTAL',
         'Customer ID': `${targetRecords.length} Customers`,
         'Customer Name': '',
+        'Co-Customers': '',
         'Mobile': '',
         'Email': '',
         'Gender': '',
@@ -321,7 +329,19 @@ const PlotCustomers = () => {
             )}
           </div>
           <div>
-            <span className="font-semibold text-slate-900 block leading-tight">{row.name}</span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-semibold text-slate-900 leading-tight">{row.name}</span>
+              {Array.isArray(row.coCustomers) && row.coCustomers.length > 0 && (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                  +{row.coCustomers.length} Co-Customer{row.coCustomers.length > 1 ? 's' : ''}
+                </span>
+              )}
+            </div>
+            {Array.isArray(row.coCustomers) && row.coCustomers.length > 0 && (
+              <span className="text-[11px] text-slate-500 block mt-0.5 leading-snug">
+                {row.coCustomers.map((c) => c.name).filter(Boolean).join(', ')}
+              </span>
+            )}
           </div>
         </div>
       ),
@@ -700,6 +720,78 @@ const PlotCustomers = () => {
                 </p>
               </div>
             </div>
+
+            {/* Joint / Co-Customers */}
+            {Array.isArray(viewingUser.coCustomers) && viewingUser.coCustomers.length > 0 && (
+              <div className="p-3.5 bg-white border border-slate-200 rounded-xl space-y-3">
+                <h4 className="font-bold text-slate-800 text-xs uppercase tracking-wider border-b border-slate-100 pb-1.5">
+                  Joint / Co-Customers ({viewingUser.coCustomers.length})
+                </h4>
+                <div className="space-y-3">
+                  {viewingUser.coCustomers.map((co, cIdx) => (
+                    <div key={cIdx} className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-900 text-xs">
+                          Co-Customer #{cIdx + 1}: {co.name}
+                        </span>
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600">
+                          {co.gender || 'Male'}{co.age ? ` • ${co.age} yrs` : ''}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                        <div>
+                          <span className="text-[10px] text-slate-400 block font-semibold">Mobile</span>
+                          <span className="font-mono font-semibold text-slate-800">{co.mobile || '—'}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-slate-400 block font-semibold">Guardian</span>
+                          <span className="font-medium text-slate-800">
+                            {co.fatherOrHusbandName ? `${co.relationType || 'Son of'} ${co.fatherOrHusbandName}` : '—'}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-slate-400 block font-semibold">PAN</span>
+                          <span className="font-mono font-bold text-slate-800 uppercase">{co.panCard || '—'}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-slate-400 block font-semibold">Aadhaar</span>
+                          <span className="font-mono font-bold text-slate-800">
+                            {co.aadhaarCard
+                              ? String(co.aadhaarCard).replace(/\s+/g, '').replace(/(\d{4})(?=\d)/g, '$1 ')
+                              : '—'}
+                          </span>
+                        </div>
+                      </div>
+                      {(co.currentAddress || co.permanentAddress || co.nomineeName || co.accountNumber) && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1.5 border-t border-slate-200/70 text-[11px]">
+                          {co.currentAddress && (
+                            <div>
+                              <span className="text-[10px] text-slate-400 block font-semibold">Address</span>
+                              <span className="text-slate-700">{co.currentAddress}</span>
+                            </div>
+                          )}
+                          {(co.nomineeName || co.accountNumber) && (
+                            <div className="space-y-0.5">
+                              {co.nomineeName && (
+                                <p className="text-slate-700">
+                                  <strong className="text-slate-500">Nominee:</strong> {co.nomineeName}
+                                  {co.nomineeRelation ? ` (${co.nomineeRelation})` : ''}
+                                </p>
+                              )}
+                              {co.accountNumber && (
+                                <p className="text-slate-700 font-mono">
+                                  <strong className="text-slate-500 font-sans">Bank:</strong> {co.bankName || 'A/C'} • {co.accountNumber}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </Modalbox>

@@ -1,6 +1,7 @@
 import React from 'react';
-import { Search } from 'lucide-react';
+import { Search, FileSpreadsheet } from 'lucide-react';
 import Select from '../../../../components/ui/Select';
+import Button from '@/components/ui/Button';
 
 const ReportFilterBar = ({
   activeTab,
@@ -12,6 +13,9 @@ const ReportFilterBar = ({
   setStatusFilter,
   balanceFilter,
   setBalanceFilter,
+  onOpenExportModal,
+  exporting = false,
+  exportDisabled = false,
 }) => {
   return (
     <>
@@ -59,6 +63,18 @@ const ReportFilterBar = ({
                 ]}
               />
             </div>
+            {onOpenExportModal && (
+              <Button
+                variant="secondary"
+                size="md"
+                startIcon={FileSpreadsheet}
+                loading={exporting}
+                disabled={exportDisabled || exporting}
+                onClick={onOpenExportModal}
+              >
+                {exporting ? 'Exporting...' : 'Export Excel'}
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -103,6 +119,18 @@ const ReportFilterBar = ({
                 ]}
               />
             </div>
+            {onOpenExportModal && (
+              <Button
+                variant="secondary"
+                size="md"
+                startIcon={FileSpreadsheet}
+                loading={exporting}
+                disabled={exportDisabled || exporting}
+                onClick={onOpenExportModal}
+              >
+                {exporting ? 'Exporting...' : 'Export Excel'}
+              </Button>
+            )}
           </div>
         </div>
       )}

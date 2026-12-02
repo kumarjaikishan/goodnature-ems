@@ -3051,7 +3051,10 @@ class PlotDeveloperService {
         { customerId: { $regex: search, $options: 'i' } },
         { name: { $regex: search, $options: 'i' } },
         { email: { $regex: search, $options: 'i' } },
-        { mobile: { $regex: search, $options: 'i' } }
+        { mobile: { $regex: search, $options: 'i' } },
+        { 'coCustomers.name': { $regex: search, $options: 'i' } },
+        { 'coCustomers.mobile': { $regex: search, $options: 'i' } },
+        { 'coCustomers.aadhaarCard': { $regex: search, $options: 'i' } }
       ];
       if (filter.sponsorId) {
         filter.$and = [{ sponsorId: filter.sponsorId }, { $or: searchConditions }];
@@ -3106,12 +3109,76 @@ class PlotDeveloperService {
     return { customers, pagination: { total, page: Number(page), pages: Math.ceil(total / Number(limit)) } };
   }
 
+  _normalizeCoCustomers(coCustomers) {
+    if (!Array.isArray(coCustomers)) return [];
+    return coCustomers
+      .filter((c) => c && typeof c === 'object' && String(c.name || '').trim())
+      .map((c) => {
+        const curAddr = String(c.currentAddress || c.address || '').trim();
+        const sameAddr = Boolean(c.sameAsCurrentAddress);
+        return {
+          name: String(c.name).trim(),
+          mobile: String(c.mobile || '').trim(),
+          email: String(c.email || '').trim(),
+          gender: ['Male', 'Female', 'Other'].includes(c.gender) ? c.gender : 'Male',
+          age: c.age !== undefined && c.age !== '' && !Number.isNaN(Number(c.age)) ? Number(c.age) : undefined,
+          relationType: String(c.relationType || 'Son of').trim(),
+          fatherOrHusbandName: String(c.fatherOrHusbandName || '').trim(),
+          aadhaarCard: String(c.aadhaarCard || '').trim(),
+          panCard: String(c.panCard || '').trim().toUpperCase(),
+          currentAddress: curAddr,
+          permanentAddress: sameAddr ? curAddr : String(c.permanentAddress || '').trim(),
+          sameAsCurrentAddress: sameAddr,
+          nomineeName: String(c.nomineeName || '').trim(),
+          nomineeRelation: String(c.nomineeRelation || '').trim(),
+          nomineeAge: c.nomineeAge !== undefined && c.nomineeAge !== '' && !Number.isNaN(Number(c.nomineeAge)) ? Number(c.nomineeAge) : undefined,
+          accountHolderName: String(c.accountHolderName || '').trim(),
+          bankName: String(c.bankName || '').trim(),
+          bankBranch: String(c.bankBranch || '').trim(),
+          accountNumber: String(c.accountNumber || '').trim(),
+          ifscCode: String(c.ifscCode || '').trim().toUpperCase(),
+          photo: String(c.photo || '').trim(),
+          signature: String(c.signature || '').trim(),
+        };
+      });
+  }
+
+  async _ensureUniqueAadhaarList(aadhaarValues = [], excludeCustomerId = null) {
+    const seenInPayload = new Set();
+    for (const rawVal of aadhaarValues) {
+      const cleanAadhaar = rawVal ? String(rawVal).replace(/\D/g, '').trim() : '';
+      if (!cleanAadhaar) continue;
+      if (seenInPayload.has(cleanAadhaar)) {
+        throw new Error(`Duplicate Aadhaar Card number (${String(rawVal).trim()}) found among customers in the same form.`);
+      }
+      seenInPayload.add(cleanAadhaar);
+
+      const aadhaarPattern = cleanAadhaar.split('').join('[\\s-]*');
+      const regex = new RegExp(`^${aadhaarPattern}$`, 'i');
+      const query = {
+        $or: [
+          { aadhaarCard: { $regex: regex } },
+          { 'coCustomers.aadhaarCard': { $regex: regex } },
+        ],
+      };
+      if (excludeCustomerId) {
+        query._id = { $ne: excludeCustomerId };
+      }
+
+      const existingCustomer = await PlotCustomer.findOne(query).lean();
+      if (existingCustomer) {
+        const existingId = existingCustomer.customerId || existingCustomer.customerCode || existingCustomer._id;
+        throw new Error(`A customer with Aadhaar Card number (${String(rawVal).trim()}) already exists (Customer: ${existingCustomer.name} - ID: ${existingId}). Duplicate registrations are not allowed.`);
+      }
+    }
+  }
+
   async createCustomer(data) {
     const {
       sponsorId, name, email, mobile, gender, age, relationType, fatherOrHusbandName,
       address, currentAddress, permanentAddress, sameAsCurrentAddress, aadhaarCard, panCard,
       nomineeName, nomineeRelation, nomineeAge, accountHolderName, bankName, bankBranch, accountNumber, ifscCode,
-      photo, signature
+      photo, signature, coCustomers
     } = data;
 
     let resolvedSponsorId = sponsorId === 'company' || sponsorId === 'direct' || !sponsorId ? null : sponsorId;
@@ -3125,20 +3192,11 @@ class PlotDeveloperService {
       }
     }
 
-    // Check for duplicate Aadhaar Card number
-    const cleanAadhaar = aadhaarCard ? String(aadhaarCard).replace(/\D/g, '').trim() : '';
-    if (cleanAadhaar) {
-      // Build regex pattern that matches the digits with optional whitespace/hyphens
-      const aadhaarPattern = cleanAadhaar.split('').join('[\\s-]*');
-      const existingCustomer = await PlotCustomer.findOne({
-        aadhaarCard: { $regex: new RegExp(`^${aadhaarPattern}$`, 'i') }
-      }).lean();
-
-      if (existingCustomer) {
-        const existingId = existingCustomer.customerId || existingCustomer.customerCode || existingCustomer._id;
-        throw new Error(`A customer with Aadhaar Card number (${aadhaarCard.trim()}) already exists (Customer: ${existingCustomer.name} - ID: ${existingId}). Duplicate registrations are not allowed.`);
-      }
-    }
+    const normalizedCoCustomers = this._normalizeCoCustomers(coCustomers);
+    await this._ensureUniqueAadhaarList([
+      aadhaarCard,
+      ...normalizedCoCustomers.map((c) => c.aadhaarCard),
+    ]);
 
     // Customer ID: e.g. PC-23/09/2627/001
     const now = new Date();
@@ -3179,6 +3237,7 @@ class PlotDeveloperService {
       ifscCode: ifscCode || '',
       photo: photo || '',
       signature: signature || '',
+      coCustomers: normalizedCoCustomers,
     });
     await customer.save();
     return customer;
@@ -3207,20 +3266,18 @@ class PlotDeveloperService {
       }
     }
 
-    // Check for duplicate Aadhaar Card number on update
-    const cleanAadhaar = data.aadhaarCard ? String(data.aadhaarCard).replace(/\D/g, '').trim() : '';
-    if (cleanAadhaar) {
-      const aadhaarPattern = cleanAadhaar.split('').join('[\\s-]*');
-      const existingCustomer = await PlotCustomer.findOne({
-        _id: { $ne: id },
-        aadhaarCard: { $regex: new RegExp(`^${aadhaarPattern}$`, 'i') }
-      }).lean();
-
-      if (existingCustomer) {
-        const existingId = existingCustomer.customerId || existingCustomer.customerCode || existingCustomer._id;
-        throw new Error(`A customer with Aadhaar Card number (${data.aadhaarCard.trim()}) already exists (Customer: ${existingCustomer.name} - ID: ${existingId}).`);
-      }
+    if (Array.isArray(data.coCustomers)) {
+      data.coCustomers = this._normalizeCoCustomers(data.coCustomers);
     }
+
+    await this._ensureUniqueAadhaarList(
+      [
+        data.aadhaarCard,
+        ...(Array.isArray(data.coCustomers) ? data.coCustomers.map((c) => c.aadhaarCard) : []),
+      ],
+      id
+    );
+
     const customer = await PlotCustomer.findByIdAndUpdate(id, data, { new: true }).populate('sponsorId', 'name sponsorCode mobile email photo signature');
     return customer;
   }
@@ -3251,6 +3308,8 @@ class PlotDeveloperService {
         { name: { $regex: cleanTerm, $options: 'i' } },
         { mobile: { $regex: cleanTerm, $options: 'i' } },
         { email: { $regex: cleanTerm, $options: 'i' } },
+        { 'coCustomers.name': { $regex: cleanTerm, $options: 'i' } },
+        { 'coCustomers.mobile': { $regex: cleanTerm, $options: 'i' } },
       ],
     })
       .populate('sponsorId', 'name sponsorCode mobile')

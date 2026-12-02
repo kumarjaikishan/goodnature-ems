@@ -65,6 +65,7 @@ const Navbar = () => {
     "vouchers": "Vouchers",
     "employee-pay": "Employee Pay",
     "seller-pay": "Seller Pay",
+    "broker-pay": "Broker Pay",
     "activity-logs": "Activity Logs",
     // Ledger Titles
     "banks": "Bank Accounts",
@@ -212,6 +213,8 @@ const Navbar = () => {
       pageTitle = "Land Seller";
     } else if (pathParts.includes("purchasers")) {
       pageTitle = "Purchasers / Buyers";
+    } else if (pathParts.includes("brokers")) {
+      pageTitle = "Broker";
     } else if (pathParts.includes("product-sales")) {
       pageTitle = "Investment Bookings";
     } else if (pathParts.includes("receipts")) {

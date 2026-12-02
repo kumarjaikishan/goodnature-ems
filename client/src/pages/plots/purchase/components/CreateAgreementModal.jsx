@@ -16,6 +16,7 @@ import {
 import Modalbox from '../../../../components/custommodal/Modalbox';
 import { SearchableSelect, DateInput, Input, Button, Select } from '../../../../components/ui';
 import DocumentPreviewModal from './DocumentPreviewModal';
+import BrokerCommissionSection from './BrokerCommissionSection';
 import api from '../../../../api/axios';
 import { toast } from '../../../../utils/toast';
 
@@ -30,9 +31,11 @@ const CreateAgreementModal = ({
   sellers = [],
   purchasers = [],
   projects = [],
+  brokers = [],
   fetchSellers,
   fetchPurchasers,
   fetchProjects,
+  fetchBrokers,
 }) => {
   const [activeChaudhiIdx, setActiveChaudhiIdx] = useState(null);
   const [uploadingIdx, setUploadingIdx] = useState(null);
@@ -976,6 +979,18 @@ const CreateAgreementModal = ({
               ))}
             </div>
           </div>
+
+          <BrokerCommissionSection
+            brokerId={createForm.brokerId || ''}
+            stages={createForm.brokerCommissionStages || []}
+            totalAgreementAmount={calculatedTotalCost}
+            brokers={brokers}
+            fetchBrokers={fetchBrokers}
+            onBrokerChange={(val) => setCreateForm((prev) => ({ ...prev, brokerId: val }))}
+            onStagesChange={(nextStages) =>
+              setCreateForm((prev) => ({ ...prev, brokerCommissionStages: nextStages }))
+            }
+          />
 
           {/* ── SECTION 4: MULTI-DOCUMENT ATTACHMENTS ── */}
           <div className="space-y-3">
