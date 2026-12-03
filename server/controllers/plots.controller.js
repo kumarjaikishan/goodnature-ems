@@ -1197,6 +1197,30 @@ const saveBrokerCommissionTemplate = async (req, res, next) => {
   }
 };
 
+const resetBrokerPassword = async (req, res, next) => {
+  try {
+    const result = await kisanLandService.resetBrokerPassword(
+      req.params.id,
+      req.body?.password
+    );
+    ApiResponse.success(res, result, `Password updated successfully for ${result.name} (${result.brokerId})`);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getBrokerPortalDashboard = async (req, res, next) => {
+  try {
+    const data = await kisanLandService.getBrokerPortalDashboard(
+      req.user?._id || req.user?.id || req.userid,
+      req.user?.landBrokerId || null
+    );
+    ApiResponse.success(res, data);
+  } catch (error) {
+    next(error);
+  }
+};
+
 // ── Plot Products & Fractional Units Controller Actions ──
 const getPlotProducts = async (req, res, next) => {
   try {
@@ -1574,6 +1598,8 @@ module.exports = {
   creditBrokerCommissionStage,
   getBrokerCommissionTemplate,
   saveBrokerCommissionTemplate,
+  resetBrokerPassword,
+  getBrokerPortalDashboard,
   // Restructuring & Refund Exports
   restructureBooking,
   processCustomerRefund,

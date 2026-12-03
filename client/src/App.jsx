@@ -21,6 +21,7 @@ const PasswordReset = lazy(() => import('./utils/PasswordReset'));
 // 🚀 Role-Scoped Lazy Route Trees (True Code Splitting & Security Isolation)
 const ManagementRoutes = lazy(() => import('./routes/ManagementRoutes'));
 const SponsorRoutes = lazy(() => import('./routes/SponsorRoutes'));
+const BrokerRoutes = lazy(() => import('./routes/BrokerRoutes'));
 const EmployeeRoutes = lazy(() => import('./routes/EmployeeRoutes'));
 const DeveloperRoutes = lazy(() => import('./routes/DeveloperRoutes'));
 
@@ -241,6 +242,8 @@ function App() {
                     <Navigate to="/login" replace />
                   ) : effectiveRole === 'sponsor' ? (
                     <SponsorRoutes />
+                  ) : effectiveRole === 'broker' ? (
+                    <BrokerRoutes />
                   ) : effectiveRole === 'employee' ? (
                     <EmployeeRoutes />
                   ) : effectiveRole === 'developer' ? (

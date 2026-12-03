@@ -33,8 +33,19 @@ const userSchema = new mongoose.Schema({
     },
     role: {
         type: String,
-        enum: ['developer', 'superadmin', 'admin', 'manager', 'accountant', 'cashier', 'operator', 'hr', 'sales', 'auditor', 'staff', 'other', 'employee', 'grant', 'demo', 'customer', 'sponsor', 'agent'],
+        enum: ['developer', 'superadmin', 'admin', 'manager', 'accountant', 'cashier', 'operator', 'hr', 'sales', 'auditor', 'staff', 'other', 'employee', 'grant', 'demo', 'customer', 'sponsor', 'agent', 'broker'],
         required: true,
+    },
+    landBrokerId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'LandBroker',
+        default: null,
+    },
+    brokerCode: {
+        type: String,
+        trim: true,
+        uppercase: true,
+        sparse: true,
     },
     profileImage: {
         type: String,

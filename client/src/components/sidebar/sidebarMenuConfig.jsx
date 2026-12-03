@@ -49,7 +49,7 @@ export const getSidebarMenuConfig = ({ role, company, user }) => {
           menu: 'Dashboard',
           link: '/dashboard',
           icon: <LayoutDashboard size={20} />,
-          roles: [...OPERATIONAL_ROLES, 'employee', 'sponsor', 'developer'],
+          roles: [...OPERATIONAL_ROLES, 'employee', 'sponsor', 'broker', 'developer'],
         },
         {
           menu: 'Permissions',
@@ -203,9 +203,9 @@ export const getSidebarMenuConfig = ({ role, company, user }) => {
     {
       title: 'Others',
       items: [
-        { menu: 'Profile', link: '/dashboard/profile', icon: <UserCircle2 size={20} />, roles: [...OPERATIONAL_ROLES, 'employee', 'grant', 'sponsor'] },
+        { menu: 'Profile', link: '/dashboard/profile', icon: <UserCircle2 size={20} />, roles: [...OPERATIONAL_ROLES, 'employee', 'grant', 'sponsor', 'broker'] },
         { menu: 'Setting', link: '/dashboard/setting', icon: <Settings size={20} />, roles: [...OPERATIONAL_ROLES, 'employee'] },
-        { menu: 'Logout', isLogout: true, icon: <LogOut size={20} />, roles: [...OPERATIONAL_ROLES, 'employee', 'developer', 'grant', 'sponsor'] },
+        { menu: 'Logout', isLogout: true, icon: <LogOut size={20} />, roles: [...OPERATIONAL_ROLES, 'employee', 'developer', 'grant', 'sponsor', 'broker'] },
       ],
     },
   ];

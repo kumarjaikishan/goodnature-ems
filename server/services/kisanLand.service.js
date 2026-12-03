@@ -1926,6 +1926,64 @@ class KisanLandService {
     return LandBroker.find(filter).sort({ createdAt: -1 }).lean();
   }
 
+  async _ensureBrokerUserAccount(broker, session = null, defaultPassword = '123456') {
+    const User = require('../models/user');
+    const q = User.findOne({
+      $or: [
+        { landBrokerId: broker._id },
+        ...(broker.brokerId ? [{ brokerCode: broker.brokerId }] : []),
+      ],
+    });
+    if (session) q.session(session);
+    let brokerUser = await q;
+
+    if (!brokerUser) {
+      let emailToUse;
+      if (broker.email && broker.email.trim()) {
+        const eq = User.findOne({ email: broker.email.trim().toLowerCase() }).select('_id');
+        if (session) eq.session(session);
+        const existingEmail = await eq;
+        if (!existingEmail) emailToUse = broker.email.trim().toLowerCase();
+      }
+      brokerUser = new User({
+        name: broker.name,
+        role: 'broker',
+        brokerCode: broker.brokerId || '',
+        landBrokerId: broker._id,
+        mobile: broker.mobile || '',
+        ...(emailToUse ? { email: emailToUse } : {}),
+        password: defaultPassword || '123456',
+      });
+      await brokerUser.save(session ? { session } : {});
+    } else {
+      let changed = false;
+      if (brokerUser.name !== broker.name) {
+        brokerUser.name = broker.name;
+        changed = true;
+      }
+      if (broker.brokerId && brokerUser.brokerCode !== broker.brokerId) {
+        brokerUser.brokerCode = broker.brokerId;
+        changed = true;
+      }
+      if (!brokerUser.landBrokerId) {
+        brokerUser.landBrokerId = broker._id;
+        changed = true;
+      }
+      if (broker.mobile !== undefined && brokerUser.mobile !== broker.mobile) {
+        brokerUser.mobile = broker.mobile;
+        changed = true;
+      }
+      if (changed) await brokerUser.save(session ? { session } : {});
+    }
+
+    if (!broker.userId || String(broker.userId) !== String(brokerUser._id)) {
+      broker.userId = brokerUser._id;
+      await broker.save(session ? { session } : {});
+    }
+
+    return brokerUser;
+  }
+
   async createBroker(data, userId = null) {
     if (!data.name || !data.name.trim()) {
       throw new ApiError(400, 'Broker name is required');
@@ -1933,8 +1991,12 @@ class KisanLandService {
 
     return withTransaction(async (session) => {
       const Ledger = require('../models/ledger');
-      const seq = await Counter.getNextSequence('LAND_BROKER_SEQ', session, 3);
-      const brokerId = `BRK-${seq}`;
+      const now = new Date();
+      const cDay = String(now.getDate()).padStart(2, '0');
+      const cMonthNum = String(now.getMonth() + 1).padStart(2, '0');
+      const fyStr = this.getFyString(now);
+      const seq = await Counter.getNextSequence(`LAND_BROKER_FY_${fyStr}`, session, 3);
+      const brokerId = `BRK-${cDay}/${cMonthNum}/${fyStr}/${seq}`;
 
       const [doc] = await LandBroker.create(
         [
@@ -1976,6 +2038,7 @@ class KisanLandService {
 
       doc.ledgerId = ledger._id;
       await doc.save({ session });
+      await this._ensureBrokerUserAccount(doc, session, data.password || '123456');
 
       return doc;
     });
@@ -2033,6 +2096,8 @@ class KisanLandService {
         await ledger.save({ session });
       }
 
+      await this._ensureBrokerUserAccount(doc, session);
+
       return doc;
     });
   }
@@ -2041,6 +2106,7 @@ class KisanLandService {
     return withTransaction(async (session) => {
       const Ledger = require('../models/ledger');
       const Entry = require('../models/entry');
+      const User = require('../models/user');
       const doc = await LandBroker.findById(id).session(session);
       if (!doc) {
         throw new ApiError(404, 'Broker not found');
@@ -2055,9 +2121,88 @@ class KisanLandService {
         await Ledger.findByIdAndDelete(ledger._id).session(session);
       }
 
+      await User.deleteMany({ role: 'broker', landBrokerId: doc._id }).session(session);
       await doc.deleteOne({ session });
       return { message: 'Broker and linked ledger deleted successfully' };
     });
+  }
+
+  async resetBrokerPassword(brokerId, newPassword = '123456') {
+    const broker = await LandBroker.findById(brokerId);
+    if (!broker) {
+      throw ApiError.notFound('Broker not found');
+    }
+    const finalPassword = String(newPassword || '').trim() || '123456';
+    const brokerUser = await this._ensureBrokerUserAccount(broker, null, finalPassword);
+    brokerUser.password = finalPassword;
+    await brokerUser.save();
+    return { brokerId: broker.brokerId, name: broker.name };
+  }
+
+  async getBrokerPortalDashboard(userId, landBrokerId = null) {
+    const Ledger = require('../models/ledger');
+    const Entry = require('../models/entry');
+    const User = require('../models/user');
+
+    let resolvedBrokerId = landBrokerId;
+    if (!resolvedBrokerId && userId) {
+      const u = await User.findById(userId).select('landBrokerId brokerCode').lean();
+      resolvedBrokerId = u?.landBrokerId || null;
+      if (!resolvedBrokerId && u?.brokerCode) {
+        const b = await LandBroker.findOne({ brokerId: u.brokerCode }).select('_id').lean();
+        resolvedBrokerId = b?._id || null;
+      }
+    }
+    if (!resolvedBrokerId) {
+      throw ApiError.notFound('Broker profile not linked to this login account.');
+    }
+
+    const broker = await LandBroker.findById(resolvedBrokerId).lean();
+    if (!broker) {
+      throw ApiError.notFound('Broker profile not found');
+    }
+
+    const ledger = await Ledger.findOne({ landBrokerId: broker._id }).lean();
+    const entries = ledger
+      ? await Entry.find({ ledgerId: ledger._id, status: { $ne: 'deleted' } })
+          .sort({ date: -1, createdAt: -1, _id: -1 })
+          .lean()
+      : [];
+
+    const totalCredit = entries.reduce((sum, e) => sum + (Number(e.credit) || 0), 0);
+    const totalDebit = entries.reduce((sum, e) => sum + (Number(e.debit) || 0), 0);
+    const netBalance = Math.round((totalCredit - totalDebit) * 100) / 100;
+
+    const agreements = await KisanLandAgreement.find({ brokerId: broker._id })
+      .select(
+        'agreementNumber agreementDate projectName mauja araziDismil totalAgreementAmount status brokerCommissionStages'
+      )
+      .sort({ agreementDate: -1, createdAt: -1 })
+      .lean();
+
+    return {
+      broker: {
+        _id: broker._id,
+        brokerId: broker.brokerId,
+        name: broker.name,
+        guardianName: broker.guardianName,
+        relation: broker.relation,
+        mobile: broker.mobile,
+        email: broker.email,
+        address: broker.address,
+        aadhaarNumber: broker.aadhaarNumber,
+        panNumber: broker.panNumber,
+        bankDetails: broker.bankDetails || {},
+      },
+      summary: {
+        totalCredit,
+        totalDebit,
+        netBalance,
+        agreementsCount: agreements.length,
+      },
+      agreements,
+      entries,
+    };
   }
 
   /**

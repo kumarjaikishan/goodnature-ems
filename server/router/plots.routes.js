@@ -7,8 +7,8 @@ const ctrl = require('../controllers/plots.controller');
 const Branch = require('../models/branch');
 
 router.use(authmiddlewre);
-// Only staff roles and sponsors (for self-ledger) can touch the plots module
-router.use(authorizeRoles('superadmin', 'admin', 'manager', 'demo', 'grant', 'sponsor'));
+// Only staff roles, sponsors, and brokers (for self-portal) can touch the plots module
+router.use(authorizeRoles('superadmin', 'admin', 'manager', 'demo', 'grant', 'sponsor', 'broker'));
 
 // ── Media Upload (Photos, Signatures, etc.) ──
 router.post('/upload-media', upload.single('file'), ctrl.uploadMedia);
@@ -263,6 +263,8 @@ router.get('/brokers', checkPermission(['brokers_master', 'plot_purchase', 'plot
 router.post('/brokers', checkPermission(['brokers_master', 'plot_purchase', 'plot_inventory'], 2), ctrl.createBroker);
 router.put('/brokers/:id', checkPermission(['brokers_master', 'plot_purchase', 'plot_inventory'], 3), ctrl.updateBroker);
 router.delete('/brokers/:id', checkPermission(['brokers_master', 'plot_purchase', 'plot_inventory'], 4), ctrl.deleteBroker);
+router.post('/brokers/:id/reset-password', checkPermission(['brokers_master', 'plot_purchase', 'plot_inventory'], 3), ctrl.resetBrokerPassword);
+router.get('/broker-portal/me', authorizeRoles('broker'), ctrl.getBrokerPortalDashboard);
 router.post('/kisan-agreements/:id/broker-commission/:stageId/credit', checkPermission(['plot_purchase', 'broker_ledger', 'brokers_master'], 2), ctrl.creditBrokerCommissionStage);
 
 // ── Project Master Directory ──

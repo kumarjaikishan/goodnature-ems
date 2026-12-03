@@ -15,6 +15,10 @@ import {
   SlidersHorizontal,
   ArrowUp,
   ArrowDown,
+  KeyRound,
+  EyeOff,
+  Copy,
+  Check,
 } from 'lucide-react';
 import {
   Modalbox,
@@ -51,6 +55,49 @@ const BrokersTable = ({
   const [templateLoading, setTemplateLoading] = useState(false);
   const [templateSaving, setTemplateSaving] = useState(false);
   const [templateStages, setTemplateStages] = useState([]);
+
+  // Reset Login Password Modal State
+  const [resetPasswordTarget, setResetPasswordTarget] = useState(null);
+  const [resetPasswordValue, setResetPasswordValue] = useState('');
+  const [showResetPasswordText, setShowResetPasswordText] = useState(false);
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [copiedId, setCopiedId] = useState(null);
+
+  const handleCopyBrokerId = async (brokerId) => {
+    if (!brokerId) return;
+    try {
+      await navigator.clipboard.writeText(brokerId);
+      setCopiedId(brokerId);
+      toast.success(`Copied ${brokerId}`);
+      setTimeout(() => setCopiedId((prev) => (prev === brokerId ? null : prev)), 1500);
+    } catch {
+      toast.error('Failed to copy Broker ID');
+    }
+  };
+
+  const handleOpenResetPassword = (broker) => {
+    setResetPasswordTarget(broker);
+    setResetPasswordValue('');
+    setShowResetPasswordText(false);
+  };
+
+  const handleConfirmResetPassword = async (e) => {
+    e.preventDefault();
+    if (!resetPasswordTarget) return;
+    const finalPassword = (resetPasswordValue || '').trim() || '123456';
+    setResettingPassword(true);
+    try {
+      const res = await api.post(`/plots/brokers/${resetPasswordTarget._id}/reset-password`, {
+        password: finalPassword,
+      });
+      toast.success(res.data?.message || `Password reset successfully to: ${finalPassword}`);
+      setResetPasswordTarget(null);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to reset broker password');
+    } finally {
+      setResettingPassword(false);
+    }
+  };
 
   const handleOpenTemplateModal = async () => {
     setTemplateModalOpen(true);
@@ -313,9 +360,25 @@ const BrokersTable = ({
                       {idx + 1}
                     </td>
                     <td className="p-3.5 whitespace-nowrap">
-                      <span className="font-mono font-bold text-[11px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
-                        {b.brokerId || 'N/A'}
-                      </span>
+                      <div className="inline-flex items-center gap-1.5">
+                        {b.brokerId && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyBrokerId(b.brokerId)}
+                            className="p-1 text-slate-400 hover:text-teal-700 hover:bg-teal-50 rounded transition cursor-pointer"
+                            title="Copy Broker ID"
+                          >
+                            {copiedId === b.brokerId ? (
+                              <Check size={13} className="text-emerald-600" />
+                            ) : (
+                              <Copy size={13} />
+                            )}
+                          </button>
+                        )}
+                        <span className="font-mono font-semibold text-xs text-slate-800">
+                          {b.brokerId || 'N/A'}
+                        </span>
+                      </div>
                     </td>
                     <td className="p-3.5">
                       <div className="font-bold text-slate-900">{b.name}</div>
@@ -380,6 +443,16 @@ const BrokersTable = ({
                         {canUpdate && (
                           <button
                             type="button"
+                            onClick={() => handleOpenResetPassword(b)}
+                            className="p-1.5 text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200/80 rounded-lg transition cursor-pointer"
+                            title="Reset Portal Login Password"
+                          >
+                            <KeyRound size={15} />
+                          </button>
+                        )}
+                        {canUpdate && (
+                          <button
+                            type="button"
                             onClick={() => handleOpenEdit(b)}
                             className="p-1.5 text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 rounded-lg transition cursor-pointer"
                             title="Edit Broker"
@@ -412,7 +485,7 @@ const BrokersTable = ({
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editingBroker ? `Edit Broker (${editingBroker.brokerId || ''})` : 'Add New Broker'}
-        subtitle="A unique Broker ID (e.g. BRK-001) is automatically generated on creation."
+        subtitle="A unique Broker ID (e.g. BRK-03/12/2627/001) is automatically generated on creation."
         icon={<UserCheck size={20} />}
         maxWidth="max-w-2xl"
         footer={
@@ -801,6 +874,73 @@ const BrokersTable = ({
               </div>
             ))
           )}
+        </form>
+      </Modalbox>
+
+      {/* Reset Broker Portal Password Modal */}
+      <Modalbox
+        open={Boolean(resetPasswordTarget)}
+        onClose={() => !resettingPassword && setResetPasswordTarget(null)}
+        title="Reset Broker Login Password"
+        subtitle={
+          resetPasswordTarget
+            ? `Set portal login credentials for ${resetPasswordTarget.name} (${resetPasswordTarget.brokerId || 'Broker'})`
+            : ''
+        }
+        icon={<KeyRound size={20} />}
+        maxWidth="max-w-md"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={resettingPassword}
+              onClick={() => setResetPasswordTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="broker-reset-password-form"
+              variant="primary"
+              size="sm"
+              loading={resettingPassword}
+              disabled={resettingPassword}
+            >
+              Update Password
+            </Button>
+          </div>
+        }
+      >
+        <form id="broker-reset-password-form" onSubmit={handleConfirmResetPassword} className="space-y-4">
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600">
+            The broker can log in using their Broker ID (<strong>{resetPasswordTarget?.brokerId || 'ID'}</strong>)
+            {resetPasswordTarget?.mobile ? ` or mobile (${resetPasswordTarget.mobile})` : ''} and this password.
+            Leave blank to reset to default <strong className="font-mono">123456</strong>.
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
+              New Password
+            </label>
+            <div className="relative">
+              <input
+                type={showResetPasswordText ? 'text' : 'password'}
+                value={resetPasswordValue}
+                onChange={(e) => setResetPasswordValue(e.target.value)}
+                placeholder="Enter new password (default: 123456)"
+                className="w-full h-10 px-3 pr-10 bg-white border border-slate-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-teal-600"
+              />
+              <button
+                type="button"
+                onClick={() => setShowResetPasswordText(!showResetPasswordText)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                title={showResetPasswordText ? 'Hide password' : 'Show password'}
+              >
+                {showResetPasswordText ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </div>
         </form>
       </Modalbox>
     </div>

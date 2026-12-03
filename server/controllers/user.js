@@ -38,15 +38,37 @@ const userLogin = async (req, res, next) => {
     return next({ status: 400, message: "Login ID and password are required" });
   }
   try {
-    const isUser = await user.findOne({
+    let isUser = await user.findOne({
       $or: [
         { email: rawIdentifier.toLowerCase() },
         { email: rawIdentifier },
         { sponsorCode: rawIdentifier.toUpperCase() },
+        { brokerCode: rawIdentifier.toUpperCase() },
         { customerId: rawIdentifier.toUpperCase() },
         { mobile: rawIdentifier }
       ]
     });
+
+    // Auto-provision portal User for older LandBroker records (e.g. BRK-001) on first login
+    if (!isUser && /^BRK-/i.test(rawIdentifier)) {
+      const LandBroker = require('../models/LandBroker');
+      const brokerDoc = await LandBroker.findOne({ brokerId: rawIdentifier.toUpperCase() });
+      if (brokerDoc) {
+        const created = new user({
+          name: brokerDoc.name,
+          role: 'broker',
+          brokerCode: brokerDoc.brokerId,
+          landBrokerId: brokerDoc._id,
+          mobile: brokerDoc.mobile || '',
+          ...(brokerDoc.email ? { email: brokerDoc.email.toLowerCase() } : {}),
+          password: '123456',
+        });
+        await created.save();
+        brokerDoc.userId = created._id;
+        await brokerDoc.save();
+        isUser = created;
+      }
+    }
     // console.log("inlogin", isUser)
     if (!isUser) {
       return next({ status: 400, message: "Account not found with provided ID / Email / Mobile" });
@@ -72,6 +94,8 @@ const userLogin = async (req, res, next) => {
       profileImage: isUser.profileImage || isUser.photo || '',
       email: isUser.email,
       sponsorCode: isUser.sponsorCode || isUser.customerId || '',
+      brokerCode: isUser.brokerCode || '',
+      landBrokerId: isUser.landBrokerId || null,
       isDeveloperSponsor: Boolean(isUser.isDeveloperSponsor || !isUser.sponsorId),
       isBranchPartner: Boolean(isUser.isBranchPartner)
     }
@@ -101,6 +125,8 @@ const userLogin = async (req, res, next) => {
       role: isUser.role,
       profileImage: isUser.profileImage || isUser.photo || '',
       sponsorCode: isUser.sponsorCode || isUser.customerId,
+      brokerCode: isUser.brokerCode || '',
+      landBrokerId: isUser.landBrokerId || null,
       mobile: isUser.mobile,
       isDeveloperSponsor: Boolean(isUser.isDeveloperSponsor || !isUser.sponsorId),
       branchIds: isUser.branchIds || [],
