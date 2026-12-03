@@ -2,7 +2,7 @@ import React from 'react';
 import { UserCheck, RefreshCw, Lock, CheckCircle2 } from 'lucide-react';
 import { SearchableSelect, Input, Select } from '../../../../components/ui';
 
-export const DEFAULT_BROKER_STAGE_NAMES = ['Agreement', 'Position', 'Registration', 'Mutation'];
+export const DEFAULT_BROKER_STAGE_NAMES = ['Agreement', 'Position', 'Booking', 'Registration', 'Mutation'];
 
 export const defaultBrokerStages = () =>
   DEFAULT_BROKER_STAGE_NAMES.map((stageName, idx) => ({
@@ -16,6 +16,7 @@ export const defaultBrokerStages = () =>
 const BrokerCommissionSection = ({
   brokerId = '',
   stages = [],
+  defaultStages = null,
   totalAgreementAmount = 0,
   brokers = [],
   fetchBrokers,
@@ -25,8 +26,19 @@ const BrokerCommissionSection = ({
   const hasAnyCredited = (stages || []).some((s) => s.status === 'CREDITED');
   const dealAmt = Math.max(0, Number(totalAgreementAmount) || 0);
 
+  const fallbackStages =
+    Array.isArray(defaultStages) && defaultStages.length > 0
+      ? defaultStages.map((s, idx) => ({
+          stageNumber: s.stageNumber || idx + 1,
+          stageName: s.stageName || `Stage ${idx + 1}`,
+          commissionType: s.commissionType === 'AMOUNT' ? 'AMOUNT' : 'PERCENT',
+          value: s.value ?? '',
+          status: 'PENDING',
+        }))
+      : defaultBrokerStages();
+
   const normalizedStages =
-    Array.isArray(stages) && stages.length > 0 ? stages : defaultBrokerStages();
+    Array.isArray(stages) && stages.length > 0 ? stages : fallbackStages;
 
   const totalPlanned = normalizedStages.reduce((sum, s) => {
     const val = Math.max(0, Number(s.value) || 0);
@@ -45,24 +57,49 @@ const BrokerCommissionSection = ({
     onStagesChange(next);
   };
 
+  const handleApplyDefaultTemplate = () => {
+    const credited = normalizedStages.filter((s) => s.status === 'CREDITED');
+    const creditedNames = new Set(
+      credited.map((s) => String(s.stageName || '').trim().toLowerCase())
+    );
+    const pendingFromTpl = fallbackStages
+      .filter((s) => !creditedNames.has(String(s.stageName || '').trim().toLowerCase()))
+      .map((s) => ({ ...s, status: 'PENDING' }));
+    const merged = [...credited, ...pendingFromTpl].map((s, idx) => ({
+      ...s,
+      stageNumber: idx + 1,
+    }));
+    onStagesChange(merged);
+  };
+
   return (
     <div className="p-4 bg-slate-50/70 border border-slate-200 rounded-2xl space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
         <div>
           <h4 className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
             <UserCheck size={15} className="text-teal-700" />
-            <span>Broker & 4-Stage Commission Plan (Optional)</span>
+            <span>Broker & Stage-Wise Commission Plan (Optional)</span>
           </h4>
           <p className="text-[11px] text-slate-500 mt-0.5">
             Fixed on this Plot Purchase only — stages are credited to the Broker&apos;s ledger only when you explicitly click Credit.
           </p>
         </div>
         {brokerId && (
-          <div className="text-right">
-            <span className="text-[10px] font-bold uppercase text-slate-400 block">Total Planned</span>
-            <span className="font-mono font-bold text-xs text-slate-800">
-              ₹{totalPlanned.toLocaleString('en-IN')}
-            </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleApplyDefaultTemplate}
+              className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-[11px] font-semibold cursor-pointer transition"
+              title="Apply latest default stages & percentages from Brokers master"
+            >
+              Load Default Stages
+            </button>
+            <div className="text-right">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">Total Planned</span>
+              <span className="font-mono font-bold text-xs text-slate-800">
+                ₹{totalPlanned.toLocaleString('en-IN')}
+              </span>
+            </div>
           </div>
         )}
       </div>
@@ -86,7 +123,7 @@ const BrokerCommissionSection = ({
             onChange={(val) => {
               onBrokerChange(val || '');
               if (val && (!Array.isArray(stages) || stages.length === 0)) {
-                onStagesChange(defaultBrokerStages());
+                onStagesChange(fallbackStages);
               }
             }}
           />

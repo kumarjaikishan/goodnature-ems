@@ -12,11 +12,15 @@ import {
   RefreshCw,
   Eye,
   Building,
+  SlidersHorizontal,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import {
   Modalbox,
   Input,
   Button,
+  Select,
   GuardianInput,
   PhoneInput,
   AadhaarInput,
@@ -41,6 +45,75 @@ const BrokersTable = ({
   const [editingBroker, setEditingBroker] = useState(null);
   const [viewingBroker, setViewingBroker] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Default Stage Commission Template Modal State
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [templateLoading, setTemplateLoading] = useState(false);
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const [templateStages, setTemplateStages] = useState([]);
+
+  const handleOpenTemplateModal = async () => {
+    setTemplateModalOpen(true);
+    setTemplateLoading(true);
+    try {
+      const res = await api.get('/plots/brokers/commission-template');
+      const list = res.data?.data || res.data || [];
+      setTemplateStages(
+        Array.isArray(list) && list.length > 0
+          ? list.map((s, idx) => ({
+              stageNumber: idx + 1,
+              stageName: s.stageName || `Stage ${idx + 1}`,
+              commissionType: s.commissionType === 'AMOUNT' ? 'AMOUNT' : 'PERCENT',
+              value: s.value ?? 0,
+            }))
+          : ['Agreement', 'Position', 'Booking', 'Registration', 'Mutation'].map((stageName, idx) => ({
+              stageNumber: idx + 1,
+              stageName,
+              commissionType: 'PERCENT',
+              value: 0,
+            }))
+      );
+    } catch {
+      toast.error('Failed to load default broker stages');
+    } finally {
+      setTemplateLoading(false);
+    }
+  };
+
+  const handleMoveTemplateStage = (idx, dir) => {
+    const targetIdx = idx + dir;
+    if (targetIdx < 0 || targetIdx >= templateStages.length) return;
+    const next = [...templateStages];
+    const [moved] = next.splice(idx, 1);
+    next.splice(targetIdx, 0, moved);
+    setTemplateStages(next.map((s, i) => ({ ...s, stageNumber: i + 1 })));
+  };
+
+  const handleSaveTemplate = async (e) => {
+    e.preventDefault();
+    const valid = templateStages.filter((s) => String(s.stageName || '').trim());
+    if (valid.length === 0) {
+      toast.error('At least one stage with a name is required');
+      return;
+    }
+    try {
+      setTemplateSaving(true);
+      await api.put('/plots/brokers/commission-template', {
+        stages: valid.map((s, i) => ({
+          stageNumber: i + 1,
+          stageName: String(s.stageName).trim(),
+          commissionType: s.commissionType === 'AMOUNT' ? 'AMOUNT' : 'PERCENT',
+          value: Math.max(0, Number(s.value) || 0),
+        })),
+      });
+      toast.success('Default broker commission stages saved');
+      setTemplateModalOpen(false);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to save default stages');
+    } finally {
+      setTemplateSaving(false);
+    }
+  };
 
   const initialForm = {
     name: '',
@@ -162,7 +235,7 @@ const BrokersTable = ({
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
             onClick={fetchBrokers}
@@ -171,6 +244,16 @@ const BrokersTable = ({
           >
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
           </button>
+          {(canUpdate || canCreate) && (
+            <button
+              type="button"
+              onClick={handleOpenTemplateModal}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 shadow-2xs transition cursor-pointer"
+            >
+              <SlidersHorizontal size={14} className="text-teal-700" />
+              <span>Default Stage Commission</span>
+            </button>
+          )}
           {canCreate && (
             <button
               type="button"
@@ -568,6 +651,157 @@ const BrokersTable = ({
             </div>
           </div>
         )}
+      </Modalbox>
+
+      {/* Default Stage Commission Template Modal */}
+      <Modalbox
+        open={templateModalOpen}
+        onClose={() => !templateSaving && setTemplateModalOpen(false)}
+        title="Default Broker Stage Commission"
+        subtitle="Configure default stage names, order, and commission rates applied to new Plot Purchase agreements."
+        icon={<SlidersHorizontal size={20} />}
+        maxWidth="max-w-2xl"
+        footer={
+          <div className="flex items-center justify-between gap-2 w-full">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              startIcon={<Plus size={14} />}
+              disabled={templateLoading || templateSaving}
+              onClick={() =>
+                setTemplateStages((prev) => [
+                  ...prev,
+                  {
+                    stageNumber: prev.length + 1,
+                    stageName: `Stage ${prev.length + 1}`,
+                    commissionType: 'PERCENT',
+                    value: 0,
+                  },
+                ])
+              }
+            >
+              Add Stage
+            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={templateSaving}
+                onClick={() => setTemplateModalOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="broker-template-form"
+                variant="primary"
+                size="sm"
+                loading={templateSaving}
+                disabled={templateLoading || templateSaving}
+              >
+                Save Default Stages
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <form id="broker-template-form" onSubmit={handleSaveTemplate} className="space-y-2.5">
+          {templateLoading ? (
+            <div className="py-10 text-center text-xs text-slate-400">
+              <RefreshCw className="animate-spin mx-auto mb-2 text-teal-600" size={20} />
+              Loading default stages...
+            </div>
+          ) : (
+            templateStages.map((stage, idx) => (
+              <div
+                key={idx}
+                className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+              >
+                <div className="sm:col-span-1 flex items-center gap-0.5 justify-center">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => handleMoveTemplateStage(idx, -1)}
+                    className="p-1 text-slate-500 hover:text-slate-800 hover:bg-white rounded disabled:opacity-30 cursor-pointer"
+                    title="Move Up"
+                  >
+                    <ArrowUp size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === templateStages.length - 1}
+                    onClick={() => handleMoveTemplateStage(idx, 1)}
+                    className="p-1 text-slate-500 hover:text-slate-800 hover:bg-white rounded disabled:opacity-30 cursor-pointer"
+                    title="Move Down"
+                  >
+                    <ArrowDown size={13} />
+                  </button>
+                </div>
+                <div className="sm:col-span-4">
+                  <Input
+                    size="sm"
+                    required
+                    placeholder={`Stage ${idx + 1} Name`}
+                    value={stage.stageName}
+                    onChange={(e) =>
+                      setTemplateStages((prev) =>
+                        prev.map((s, i) => (i === idx ? { ...s, stageName: e.target.value } : s))
+                      )
+                    }
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <Select
+                    size="sm"
+                    value={stage.commissionType || 'PERCENT'}
+                    onChange={(e) =>
+                      setTemplateStages((prev) =>
+                        prev.map((s, i) => (i === idx ? { ...s, commissionType: e.target.value } : s))
+                      )
+                    }
+                    options={[
+                      { value: 'PERCENT', label: '% of Deal' },
+                      { value: 'AMOUNT', label: '₹ Fixed' },
+                    ]}
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <Input
+                    size="sm"
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder={stage.commissionType === 'AMOUNT' ? '₹ Amount' : '%'}
+                    value={stage.value ?? ''}
+                    onChange={(e) =>
+                      setTemplateStages((prev) =>
+                        prev.map((s, i) => (i === idx ? { ...s, value: e.target.value } : s))
+                      )
+                    }
+                    className="font-mono"
+                  />
+                </div>
+                <div className="sm:col-span-1 flex justify-end">
+                  <button
+                    type="button"
+                    disabled={templateStages.length <= 1}
+                    onClick={() =>
+                      setTemplateStages((prev) =>
+                        prev.filter((_, i) => i !== idx).map((s, i) => ({ ...s, stageNumber: i + 1 }))
+                      )
+                    }
+                    className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg disabled:opacity-30 cursor-pointer"
+                    title="Remove Stage"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </form>
       </Modalbox>
     </div>
   );

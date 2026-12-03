@@ -84,6 +84,7 @@ const PlotPurchasePage = () => {
 
   // Brokers Master State & Modal
   const [brokers, setBrokers] = useState([]);
+  const [defaultBrokerTemplate, setDefaultBrokerTemplate] = useState(null);
   const [brokerModalAgr, setBrokerModalAgr] = useState(null);
 
   // Selected Agreement Detail Drawer / Modal
@@ -272,6 +273,30 @@ const PlotPurchasePage = () => {
     }
   };
 
+  const fetchBrokerTemplate = async () => {
+    try {
+      const res = await api.get('/plots/brokers/commission-template');
+      const list = res.data?.data || res.data || [];
+      if (Array.isArray(list) && list.length > 0) {
+        const mapped = list.map((s, idx) => ({
+          stageNumber: s.stageNumber || idx + 1,
+          stageName: s.stageName || `Stage ${idx + 1}`,
+          commissionType: s.commissionType === 'AMOUNT' ? 'AMOUNT' : 'PERCENT',
+          value: s.value ?? '',
+          status: 'PENDING',
+        }));
+        setDefaultBrokerTemplate(mapped);
+        setCreateForm((prev) =>
+          !prev.brokerId ? { ...prev, brokerCommissionStages: mapped.map((s) => ({ ...s })) } : prev
+        );
+        return mapped;
+      }
+    } catch {
+      // silent
+    }
+    return null;
+  };
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(search);
@@ -289,6 +314,7 @@ const PlotPurchasePage = () => {
     fetchPurchasers();
     fetchProjects();
     fetchBrokers();
+    fetchBrokerTemplate();
   }, []);
 
   // Load Agreement Full Ledgers
@@ -347,8 +373,15 @@ const PlotPurchasePage = () => {
     });
   }, [allRegistryDeeds, deedSearch]);
 
+  useEffect(() => {
+    if (createOpen) {
+      fetchBrokerTemplate();
+    }
+  }, [createOpen]);
+
   // Open Edit Agreement Modal
-  const openEditAgreement = (agr) => {
+  const openEditAgreement = async (agr) => {
+    const latestTemplate = (await fetchBrokerTemplate()) || defaultBrokerTemplate;
     setEditAgrTarget(agr);
     const parcels = Array.isArray(agr.landParcels) && agr.landParcels.length > 0
       ? agr.landParcels.map((p) => ({
@@ -449,19 +482,44 @@ const PlotPurchasePage = () => {
           },
         ],
       brokerId: agr.brokerId?._id || agr.brokerId || '',
-      brokerCommissionStages:
-        Array.isArray(agr.brokerCommissionStages) && agr.brokerCommissionStages.length > 0
-          ? agr.brokerCommissionStages.map((s, idx) => ({
-              _id: s._id,
-              stageNumber: s.stageNumber || idx + 1,
-              stageName: s.stageName || `Stage ${idx + 1}`,
-              commissionType: s.commissionType || 'PERCENT',
-              value: s.value ?? '',
-              amount: s.amount || 0,
-              status: s.status || 'PENDING',
-              creditedAt: s.creditedAt || null,
-            }))
-          : defaultBrokerStages(),
+      brokerCommissionStages: (() => {
+        const templateList =
+          Array.isArray(latestTemplate) && latestTemplate.length > 0
+            ? latestTemplate
+            : defaultBrokerStages();
+
+        if (Array.isArray(agr.brokerCommissionStages) && agr.brokerCommissionStages.length > 0) {
+          const mapped = agr.brokerCommissionStages.map((s, idx) => ({
+            _id: s._id,
+            stageNumber: s.stageNumber || idx + 1,
+            stageName: s.stageName || `Stage ${idx + 1}`,
+            commissionType: s.commissionType || 'PERCENT',
+            value: s.value ?? '',
+            amount: s.amount || 0,
+            status: s.status || 'PENDING',
+            creditedAt: s.creditedAt || null,
+          }));
+          const existingNames = new Set(
+            mapped.map((s) => String(s.stageName || '').trim().toLowerCase())
+          );
+          templateList.forEach((tpl) => {
+            const tplName = String(tpl.stageName || '').trim();
+            if (tplName && !existingNames.has(tplName.toLowerCase())) {
+              mapped.push({
+                stageNumber: mapped.length + 1,
+                stageName: tplName,
+                commissionType: tpl.commissionType || 'PERCENT',
+                value: tpl.value ?? '',
+                amount: 0,
+                status: 'PENDING',
+                creditedAt: null,
+              });
+            }
+          });
+          return mapped;
+        }
+        return templateList.map((s) => ({ ...s }));
+      })(),
       attachments,
     });
     setEditAgrOpen(true);
@@ -747,6 +805,7 @@ const PlotPurchasePage = () => {
           purchasers={purchasers}
           projects={projects}
           brokers={brokers}
+          defaultBrokerStagesList={defaultBrokerTemplate}
           fetchSellers={fetchSellers}
           fetchPurchasers={fetchPurchasers}
           fetchProjects={fetchProjects}
@@ -765,6 +824,7 @@ const PlotPurchasePage = () => {
           purchasers={purchasers}
           projects={projects}
           brokers={brokers}
+          defaultBrokerStagesList={defaultBrokerTemplate}
           fetchSellers={fetchSellers}
           fetchPurchasers={fetchPurchasers}
           fetchProjects={fetchProjects}

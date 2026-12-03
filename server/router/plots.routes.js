@@ -257,6 +257,8 @@ router.put('/purchasers/:id/set-default', checkPermission(['purchasers_master', 
 router.delete('/purchasers/:id', checkPermission(['purchasers_master', 'plot_purchase', 'plot_inventory'], 4), ctrl.deletePurchaser);
 
 // ── Broker Directory Master ──
+router.get('/brokers/commission-template', checkPermission(['brokers_master', 'plot_purchase', 'plot_inventory'], 1), ctrl.getBrokerCommissionTemplate);
+router.put('/brokers/commission-template', checkPermission(['brokers_master', 'plot_purchase', 'plot_inventory'], 3), ctrl.saveBrokerCommissionTemplate);
 router.get('/brokers', checkPermission(['brokers_master', 'plot_purchase', 'plot_inventory'], 1), ctrl.getBrokers);
 router.post('/brokers', checkPermission(['brokers_master', 'plot_purchase', 'plot_inventory'], 2), ctrl.createBroker);
 router.put('/brokers/:id', checkPermission(['brokers_master', 'plot_purchase', 'plot_inventory'], 3), ctrl.updateBroker);

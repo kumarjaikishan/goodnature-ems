@@ -1176,6 +1176,27 @@ const creditBrokerCommissionStage = async (req, res, next) => {
   }
 };
 
+const getBrokerCommissionTemplate = async (req, res, next) => {
+  try {
+    const stages = await kisanLandService.getBrokerCommissionTemplate();
+    ApiResponse.success(res, stages);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const saveBrokerCommissionTemplate = async (req, res, next) => {
+  try {
+    const stages = await kisanLandService.saveBrokerCommissionTemplate(
+      req.body?.stages,
+      req.user?._id || req.user?.id || null
+    );
+    ApiResponse.success(res, stages, 'Default broker commission stages updated');
+  } catch (error) {
+    next(error);
+  }
+};
+
 // ── Plot Products & Fractional Units Controller Actions ──
 const getPlotProducts = async (req, res, next) => {
   try {
@@ -1551,6 +1572,8 @@ module.exports = {
   updateBroker,
   deleteBroker,
   creditBrokerCommissionStage,
+  getBrokerCommissionTemplate,
+  saveBrokerCommissionTemplate,
   // Restructuring & Refund Exports
   restructureBooking,
   processCustomerRefund,

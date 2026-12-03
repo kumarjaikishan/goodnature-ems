@@ -5,6 +5,7 @@ const KisanLedger = require('../models/KisanLedger');
 const KisanSeller = require('../models/KisanSeller');
 const LandPurchaser = require('../models/LandPurchaser');
 const LandBroker = require('../models/LandBroker');
+const BrokerCommissionConfig = require('../models/BrokerCommissionConfig');
 const PlotProject = require('../models/PlotProject');
 const Counter = require('../models/Counter');
 const PlotBooking = require('../models/PlotBooking');
@@ -136,7 +137,7 @@ class KisanLandService {
     const existingByNum = new Map(
       (Array.isArray(existingStages) ? existingStages : []).map((s) => [Number(s.stageNumber), s])
     );
-    const defaultStageNames = ['Agreement', 'Position', 'Registration', 'Mutation'];
+    const defaultStageNames = ['Agreement', 'Position', 'Booking', 'Registration', 'Mutation'];
     const incomingList = Array.isArray(rawStages) && rawStages.length > 0
       ? rawStages
       : defaultStageNames.map((stageName, idx) => ({
@@ -2273,6 +2274,55 @@ class KisanLandService {
 
     await project.deleteOne();
     return { message: 'Project deleted successfully' };
+  }
+
+  _defaultBrokerStageTemplate() {
+    return ['Agreement', 'Position', 'Booking', 'Registration', 'Mutation'].map((stageName, idx) => ({
+      stageNumber: idx + 1,
+      stageName,
+      commissionType: 'PERCENT',
+      value: 0,
+    }));
+  }
+
+  async getBrokerCommissionTemplate() {
+    const doc = await BrokerCommissionConfig.findOne({ key: 'DEFAULT' }).lean();
+    if (doc && Array.isArray(doc.stages) && doc.stages.length > 0) {
+      return doc.stages.map((s, idx) => ({
+        stageNumber: s.stageNumber || idx + 1,
+        stageName: s.stageName || `Stage ${idx + 1}`,
+        commissionType: s.commissionType === 'AMOUNT' ? 'AMOUNT' : 'PERCENT',
+        value: Number(s.value) || 0,
+      }));
+    }
+    return this._defaultBrokerStageTemplate();
+  }
+
+  async saveBrokerCommissionTemplate(stages = [], userId = null) {
+    if (!Array.isArray(stages) || stages.length === 0) {
+      throw ApiError.badRequest('At least one stage is required');
+    }
+
+    const normalized = stages
+      .filter((s) => s && String(s.stageName || '').trim())
+      .map((s, idx) => ({
+        stageNumber: idx + 1,
+        stageName: String(s.stageName).trim(),
+        commissionType: s.commissionType === 'AMOUNT' ? 'AMOUNT' : 'PERCENT',
+        value: Math.max(0, Number(s.value) || 0),
+      }));
+
+    if (normalized.length === 0) {
+      throw ApiError.badRequest('At least one stage with a valid name is required');
+    }
+
+    const doc = await BrokerCommissionConfig.findOneAndUpdate(
+      { key: 'DEFAULT' },
+      { $set: { stages: normalized, updatedBy: userId } },
+      { new: true, upsert: true }
+    ).lean();
+
+    return doc.stages;
   }
 }
 

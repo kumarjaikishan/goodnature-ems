@@ -32,6 +32,7 @@ const CreateAgreementModal = ({
   purchasers = [],
   projects = [],
   brokers = [],
+  defaultBrokerStagesList = null,
   fetchSellers,
   fetchPurchasers,
   fetchProjects,
@@ -983,6 +984,7 @@ const CreateAgreementModal = ({
           <BrokerCommissionSection
             brokerId={createForm.brokerId || ''}
             stages={createForm.brokerCommissionStages || []}
+            defaultStages={defaultBrokerStagesList}
             totalAgreementAmount={calculatedTotalCost}
             brokers={brokers}
             fetchBrokers={fetchBrokers}

@@ -32,6 +32,7 @@ const EditAgreementModal = ({
   purchasers = [],
   projects = [],
   brokers = [],
+  defaultBrokerStagesList = null,
   fetchSellers,
   fetchPurchasers,
   fetchProjects,
@@ -934,6 +935,7 @@ const EditAgreementModal = ({
           <BrokerCommissionSection
             brokerId={editAgrForm.brokerId || ''}
             stages={editAgrForm.brokerCommissionStages || []}
+            defaultStages={defaultBrokerStagesList}
             totalAgreementAmount={(editAgrForm.landParcels || []).reduce(
               (sum, p) => sum + (Number(p.totalAmount) || 0),
               0
