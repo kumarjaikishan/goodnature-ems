@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { ShoppingCart } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../../api/axios';
 import { toast } from '../../../utils/toast';
@@ -70,26 +69,6 @@ const ProductSalesPage = () => {
 
   return (
     <div className="p-4 md:p-6 bg-slate-50 min-h-screen space-y-6 max-w-7xl mx-auto pb-24">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-teal-50 text-teal-800 border border-teal-200">
-              <ShoppingCart size={22} />
-            </span>
-            Investment Bookings
-            {bookings.length > 0 && (
-              <span className="px-2.5 py-0.5 bg-teal-100 text-teal-800 text-xs font-bold rounded-full">
-                {bookings.length}
-              </span>
-            )}
-          </h1>
-          <p className="text-slate-500 text-xs md:text-sm mt-0.5">
-            Manage customer investment product bookings, agreements, collection receipts, and cancellation settlements.
-          </p>
-        </div>
-      </div>
-
       {/* Main Product Sales Content */}
       <ProductSalesTab
         products={products}

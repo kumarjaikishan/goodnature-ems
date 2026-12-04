@@ -415,49 +415,8 @@ const PlotCustomers = () => {
 
   return (
     <div className="p-6 bg-slate-50 min-h-screen">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Customers</h1>
-          <p className="text-slate-500 text-sm">Manage customers registered under plot projects</p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button
-            variant="secondary"
-            size="md"
-            startIcon={FileSpreadsheet}
-            loading={exporting}
-            disabled={loading || customers.length === 0 || exporting}
-            onClick={() => setExportModalOpen(true)}
-          >
-            {exporting ? 'Exporting...' : 'Export Excel'}
-          </Button>
-          {import.meta.env.DEV && (
-            <Button
-              variant="outline"
-              size="md"
-              startIcon={Download}
-              onClick={handleDownloadDuplicateAadhaarReport}
-              className="border-slate-300 text-slate-700 hover:bg-slate-100"
-            >
-              Find Duplicate Aadhaar (.txt)
-            </Button>
-          )}
-          {canCreate && (
-            <Button
-              variant="primary"
-              size="md"
-              startIcon={Plus}
-              onClick={() => navigate('/dashboard/plots/customers/new')}
-            >
-              Add New Customer
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Search Bar */}
-      <div className="mb-4">
+      {/* Search & Action Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
         <div className="relative w-full sm:w-96">
           <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
             {loading && customers.length > 0 ? (
@@ -482,6 +441,43 @@ const PlotCustomers = () => {
             >
               <X size={14} />
             </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            disabled={loading || customers.length === 0 || exporting}
+            onClick={() => setExportModalOpen(true)}
+            className="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-white border border-slate-200 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {exporting ? (
+              <Loader2 size={14} className="text-teal-700 animate-spin" />
+            ) : (
+              <FileSpreadsheet size={14} className="text-emerald-600" />
+            )}
+            {exporting ? 'Exporting...' : 'Export Excel'}
+          </button>
+          {import.meta.env.DEV && (
+            <Button
+              variant="outline"
+              size="md"
+              startIcon={Download}
+              onClick={handleDownloadDuplicateAadhaarReport}
+              className="border-slate-300 text-slate-700 hover:bg-slate-100"
+            >
+              Find Duplicate Aadhaar (.txt)
+            </Button>
+          )}
+          {canCreate && (
+            <Button
+              variant="primary"
+              size="md"
+              startIcon={Plus}
+              onClick={() => navigate('/dashboard/plots/customers/new')}
+            >
+              Add New Customer
+            </Button>
           )}
         </div>
       </div>

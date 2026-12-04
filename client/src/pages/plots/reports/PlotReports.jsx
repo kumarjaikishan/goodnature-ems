@@ -7,7 +7,7 @@ import DataTable from '@/components/common/DataTable';
 import PageLoader from '../../../components/common/PageLoader';
 import Modalbox from '../../../components/custommodal/Modalbox';
 import Button from '@/components/ui/Button';
-import { Plus, FileSpreadsheet } from 'lucide-react';
+import { FileSpreadsheet } from 'lucide-react';
 import { exportJsonToExcel } from '../../../utils/excelHelper';
 import usePermission from '../../../utils/CheckPermission';
 
@@ -520,32 +520,6 @@ const PlotReports = () => {
 
   return (
     <div className="p-6 bg-slate-50 min-h-screen space-y-6">
-      {/* Page Header (Bookings only) */}
-      {!isReportsPage && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800">
-              Plot Bookings & Management
-            </h1>
-            <p className="text-slate-500 text-xs mt-0.5">
-              Browse, verify, and export booking schedules, collections, and liability records.
-            </p>
-          </div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            {canCreate && (
-              <Button
-                variant="primary"
-                size="md"
-                startIcon={Plus}
-                onClick={() => navigate('/dashboard/plots/booking/new')}
-              >
-                New Booking
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* Filter Bar */}
       {!loading && (
         <ReportFilterBar
@@ -561,6 +535,8 @@ const PlotReports = () => {
           onOpenExportModal={() => setExportModalOpen(true)}
           exporting={exporting}
           exportDisabled={loading || (activeTab === 'bookings' ? allBookingsData.length === 0 : allDuesData.length === 0)}
+          canCreate={!isReportsPage && canCreate}
+          onNewBooking={() => navigate('/dashboard/plots/booking/new')}
         />
       )}
 

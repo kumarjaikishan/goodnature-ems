@@ -215,6 +215,12 @@ const Navbar = () => {
       pageTitle = "Purchasers / Buyers";
     } else if (pathParts.includes("brokers")) {
       pageTitle = "Broker";
+    } else if (pathParts.includes("branch-partners")) {
+      pageTitle = "Branch Partner";
+    } else if (pathParts.includes("business-partners")) {
+      pageTitle = "Business Partner";
+    } else if (pathParts.includes("business-associates")) {
+      pageTitle = "Business Associate";
     } else if (pathParts.includes("product-sales")) {
       pageTitle = "Investment Bookings";
     } else if (pathParts.includes("receipts")) {

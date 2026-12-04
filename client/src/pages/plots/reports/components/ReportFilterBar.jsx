@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, FileSpreadsheet } from 'lucide-react';
+import { Search, FileSpreadsheet, Loader2, Plus } from 'lucide-react';
 import Select from '../../../../components/ui/Select';
 import Button from '@/components/ui/Button';
 
@@ -16,7 +16,28 @@ const ReportFilterBar = ({
   onOpenExportModal,
   exporting = false,
   exportDisabled = false,
+  canCreate = false,
+  onNewBooking,
 }) => {
+  const renderExportButton = () => {
+    if (!onOpenExportModal) return null;
+    return (
+      <button
+        type="button"
+        disabled={exportDisabled || exporting}
+        onClick={onOpenExportModal}
+        className="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-white border border-slate-200 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+      >
+        {exporting ? (
+          <Loader2 size={14} className="text-teal-700 animate-spin" />
+        ) : (
+          <FileSpreadsheet size={14} className="text-emerald-600" />
+        )}
+        {exporting ? 'Exporting...' : 'Export Excel'}
+      </button>
+    );
+  };
+
   return (
     <>
       {/* Filter Bar for Bookings */}
@@ -63,16 +84,16 @@ const ReportFilterBar = ({
                 ]}
               />
             </div>
-            {onOpenExportModal && (
+            {renderExportButton()}
+            {canCreate && onNewBooking && (
               <Button
-                variant="secondary"
+                variant="primary"
                 size="md"
-                startIcon={FileSpreadsheet}
-                loading={exporting}
-                disabled={exportDisabled || exporting}
-                onClick={onOpenExportModal}
+                startIcon={Plus}
+                onClick={onNewBooking}
+                className="whitespace-nowrap"
               >
-                {exporting ? 'Exporting...' : 'Export Excel'}
+                New Booking
               </Button>
             )}
           </div>
@@ -119,18 +140,7 @@ const ReportFilterBar = ({
                 ]}
               />
             </div>
-            {onOpenExportModal && (
-              <Button
-                variant="secondary"
-                size="md"
-                startIcon={FileSpreadsheet}
-                loading={exporting}
-                disabled={exportDisabled || exporting}
-                onClick={onOpenExportModal}
-              >
-                {exporting ? 'Exporting...' : 'Export Excel'}
-              </Button>
-            )}
+            {renderExportButton()}
           </div>
         </div>
       )}

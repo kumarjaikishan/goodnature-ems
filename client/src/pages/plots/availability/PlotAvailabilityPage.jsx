@@ -24,6 +24,7 @@ const STATUS_CONFIG = {
     badgeCls: 'text-emerald-700 bg-emerald-50 border border-emerald-200',
     tagText: 'text-emerald-700 font-semibold',
     cardCls: 'bg-white border-emerald-400 hover:border-emerald-600 hover:shadow-xs',
+    plotNumCls: 'text-teal-800',
   },
   HOLD: {
     label: 'Hold',
@@ -31,13 +32,15 @@ const STATUS_CONFIG = {
     badgeCls: 'text-amber-700 bg-amber-50 border border-amber-200',
     tagText: 'text-amber-700 font-semibold',
     cardCls: 'bg-amber-50/20 border-amber-400 hover:border-amber-600 hover:shadow-xs',
+    plotNumCls: 'text-teal-800',
   },
   BOOKED: {
     label: 'Booked',
-    dotCls: 'bg-rose-500',
-    badgeCls: 'text-rose-700 bg-rose-50 border border-rose-200',
-    tagText: 'text-rose-700 font-semibold',
-    cardCls: 'bg-rose-50/20 border-rose-300 hover:border-rose-500',
+    dotCls: 'bg-slate-400',
+    badgeCls: 'text-slate-600 bg-slate-100 border border-slate-300',
+    tagText: 'text-slate-500 font-medium',
+    cardCls: 'bg-slate-100/80 border-slate-300 hover:border-slate-400 opacity-75',
+    plotNumCls: 'text-slate-500',
   },
   REGISTERED: {
     label: 'Registered',
@@ -45,6 +48,7 @@ const STATUS_CONFIG = {
     badgeCls: 'text-sky-700 bg-sky-50 border border-sky-200',
     tagText: 'text-sky-700 font-semibold',
     cardCls: 'bg-sky-50/20 border-sky-400 hover:border-sky-600',
+    plotNumCls: 'text-teal-800',
   },
 };
 
@@ -413,11 +417,11 @@ const PlotAvailabilityPage = () => {
                     <div
                       key={plot._id}
                       onClick={() => setInspectPlot(plot)}
-                      className={`p-2.5 border-[1.5px] rounded-xl flex flex-col justify-between transition cursor-pointer select-none relative group min-h-[4.25rem] shadow-2xs ${cfg.cardCls}`}
+                      className={`px-2.5 py-1.5 border-[1.5px] rounded-lg flex flex-col justify-between transition cursor-pointer select-none relative group shadow-2xs ${cfg.cardCls}`}
                     >
                       {/* Top: Plot Number & Corner badge */}
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-[13px] font-extrabold text-teal-800 tracking-tight">
+                      <div className="flex items-center justify-between gap-1 leading-tight">
+                        <span className={`text-[13px] font-extrabold tracking-tight ${cfg.plotNumCls}`}>
                           {plot.plotNumber}
                         </span>
                         {hasCorner && (
@@ -428,14 +432,14 @@ const PlotAvailabilityPage = () => {
                       </div>
 
                       {/* Middle: Size */}
-                      <div className="my-1">
+                      <div className="my-0.5 leading-tight">
                         <span className="text-[11px] text-slate-500 font-medium">
                           {plot.plotSize || s.plotArea} sqft
                         </span>
                       </div>
 
                       {/* Bottom: Minimal Status Pill */}
-                      <div className="flex items-center justify-between border-t border-slate-100 pt-1">
+                      <div className="flex items-center justify-between border-t border-slate-100 pt-0.5 mt-0.5">
                         <span className={`inline-flex items-center gap-1 text-[10px] ${cfg.tagText}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${cfg.dotCls}`} />
                           <span>{cfg.label}</span>
@@ -470,10 +474,10 @@ const PlotAvailabilityPage = () => {
                   <div
                     key={plot._id}
                     onClick={() => setInspectPlot(plot)}
-                    className={`p-2.5 border-[1.5px] rounded-xl flex flex-col justify-between transition cursor-pointer select-none relative group min-h-[4.25rem] shadow-2xs ${cfg.cardCls}`}
+                    className={`px-2.5 py-1.5 border-[1.5px] rounded-lg flex flex-col justify-between transition cursor-pointer select-none relative group shadow-2xs ${cfg.cardCls}`}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[13px] font-extrabold text-teal-800 tracking-tight">
+                    <div className="flex items-center justify-between gap-1 leading-tight">
+                      <span className={`text-[13px] font-extrabold tracking-tight ${cfg.plotNumCls}`}>
                         {plot.plotNumber}
                       </span>
                       {hasCorner && (
@@ -483,13 +487,13 @@ const PlotAvailabilityPage = () => {
                       )}
                     </div>
 
-                    <div className="my-1">
+                    <div className="my-0.5 leading-tight">
                       <span className="text-[11px] text-slate-500 font-medium">
                         {plot.plotSize} sqft
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-slate-100 pt-1">
+                    <div className="flex items-center justify-between border-t border-slate-100 pt-0.5 mt-0.5">
                       <span className={`inline-flex items-center gap-1 text-[10px] ${cfg.tagText}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${cfg.dotCls}`} />
                         <span>{cfg.label}</span>
