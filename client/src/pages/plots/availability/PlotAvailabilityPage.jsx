@@ -8,11 +8,13 @@ import {
   X,
   RefreshCw,
   Sparkles,
+  Filter,
 } from 'lucide-react';
 import api from '@/api/axios';
 import PageLoader from '@/components/common/PageLoader';
 import Modalbox from '@/components/custommodal/Modalbox';
 import Button from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
 import { toast } from '@/utils/toast';
 
 const STATUS_CONFIG = {
@@ -21,24 +23,28 @@ const STATUS_CONFIG = {
     dotCls: 'bg-emerald-500',
     badgeCls: 'text-emerald-700 bg-emerald-50 border border-emerald-200',
     tagText: 'text-emerald-700 font-semibold',
+    cardCls: 'bg-white border-emerald-400 hover:border-emerald-600 hover:shadow-xs',
   },
   HOLD: {
     label: 'Hold',
     dotCls: 'bg-amber-500',
     badgeCls: 'text-amber-700 bg-amber-50 border border-amber-200',
     tagText: 'text-amber-700 font-semibold',
+    cardCls: 'bg-amber-50/20 border-amber-400 hover:border-amber-600 hover:shadow-xs',
   },
   BOOKED: {
     label: 'Booked',
-    dotCls: 'bg-slate-400',
-    badgeCls: 'text-slate-600 bg-slate-100 border border-slate-200',
-    tagText: 'text-slate-500 font-medium',
+    dotCls: 'bg-rose-500',
+    badgeCls: 'text-rose-700 bg-rose-50 border border-rose-200',
+    tagText: 'text-rose-700 font-semibold',
+    cardCls: 'bg-rose-50/20 border-rose-300 hover:border-rose-500',
   },
   REGISTERED: {
     label: 'Registered',
-    dotCls: 'bg-slate-600',
-    badgeCls: 'text-slate-700 bg-slate-100 border border-slate-200',
-    tagText: 'text-slate-600 font-medium',
+    dotCls: 'bg-sky-500',
+    badgeCls: 'text-sky-700 bg-sky-50 border border-sky-200',
+    tagText: 'text-sky-700 font-semibold',
+    cardCls: 'bg-sky-50/20 border-sky-400 hover:border-sky-600',
   },
 };
 
@@ -151,11 +157,11 @@ const PlotAvailabilityPage = () => {
   const metrics = useMemo(() => {
     const projectPlots = selectedProjectId && selectedProjectId !== 'ALL'
       ? plots.filter((p) => {
-          const pProjId = String(p.projectId?._id || p.projectId || '');
-          if (pProjId) return pProjId === String(selectedProjectId);
-          const s = seriesList.find((item) => String(item._id) === String(p.seriesId?._id || p.seriesId));
-          return String(s?.projectId?._id || s?.projectId || '') === String(selectedProjectId);
-        })
+        const pProjId = String(p.projectId?._id || p.projectId || '');
+        if (pProjId) return pProjId === String(selectedProjectId);
+        const s = seriesList.find((item) => String(item._id) === String(p.seriesId?._id || p.seriesId));
+        return String(s?.projectId?._id || s?.projectId || '') === String(selectedProjectId);
+      })
       : plots;
 
     const available = projectPlots.filter((p) => p.status === 'AVAILABLE').length;
@@ -253,18 +259,19 @@ const PlotAvailabilityPage = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           {/* Project Selector */}
-          <div className="md:col-span-5">
+          <div className="md:col-span-4">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1 flex items-center gap-1.5">
               <Building2 size={13} className="text-slate-500" />
               Project
             </label>
-            <select
+            <Select
               value={selectedProjectId}
               onChange={(e) => {
                 setSelectedProjectId(e.target.value);
                 setSelectedSeriesId('ALL');
               }}
-              className="w-full h-9 bg-white border border-slate-300 focus:ring-1 focus:ring-slate-400 outline-none px-3 rounded-lg text-xs font-medium text-slate-800 transition cursor-pointer"
+              placeholder={projects.length === 0 ? 'No Projects Available' : 'Select Project'}
+              className="!text-xs"
             >
               {projects.length === 0 && <option value="">No Projects Available</option>}
               {projects.map((p) => (
@@ -272,7 +279,7 @@ const PlotAvailabilityPage = () => {
                   {p.name} {p.location ? `— ${p.location}` : ''}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           {/* Series Block Selector */}
@@ -281,10 +288,11 @@ const PlotAvailabilityPage = () => {
               <Layers size={13} className="text-slate-500" />
               Series Block
             </label>
-            <select
+            <Select
               value={selectedSeriesId}
               onChange={(e) => setSelectedSeriesId(e.target.value)}
-              className="w-full h-9 bg-white border border-slate-300 focus:ring-1 focus:ring-slate-400 outline-none px-3 rounded-lg text-xs font-medium text-slate-800 transition cursor-pointer"
+              placeholder="All Series Blocks"
+              className="!text-xs"
             >
               <option value="ALL">All Series Blocks</option>
               {currentProjectSeries.map((s) => (
@@ -293,11 +301,31 @@ const PlotAvailabilityPage = () => {
                 </option>
               ))}
               <option value="STANDALONE">Standalone Plots</option>
-            </select>
+            </Select>
+          </div>
+
+          {/* Status Filter Selector */}
+          <div className="md:col-span-2">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1 flex items-center gap-1.5">
+              <Filter size={13} className="text-slate-500" />
+              Status
+            </label>
+            <Select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              placeholder="All Plots"
+              className="!text-xs"
+            >
+              <option value="ALL">All Plots ({metrics.total})</option>
+              <option value="AVAILABLE">Available Only ({metrics.available})</option>
+              <option value="BOOKED">Booked Only ({metrics.booked})</option>
+              <option value="HOLD">Hold Only ({metrics.hold})</option>
+              <option value="REGISTERED">Registered Only ({metrics.registered})</option>
+            </Select>
           </div>
 
           {/* Search Box */}
-          <div className="md:col-span-4">
+          <div className="md:col-span-3">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1 flex items-center gap-1.5">
               <Search size={13} className="text-slate-500" />
               Search Plot #
@@ -322,93 +350,6 @@ const PlotAvailabilityPage = () => {
               )}
             </div>
           </div>
-        </div>
-
-        {/* Status Filter Chips (Subtle White / Slate with colored indicator dot) */}
-        <div className="pt-1 flex flex-wrap items-center gap-2">
-          {/* Total */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter('ALL')}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition cursor-pointer flex items-center gap-2 ${
-              statusFilter === 'ALL'
-                ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <span>All Plots</span>
-            <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded ${statusFilter === 'ALL' ? 'bg-teal-800 text-white' : 'bg-slate-100 text-slate-700'}`}>
-              {metrics.total}
-            </span>
-          </button>
-
-          {/* Available */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter('AVAILABLE')}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition cursor-pointer flex items-center gap-2 ${
-              statusFilter === 'AVAILABLE'
-                ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span>Available</span>
-            <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded ${statusFilter === 'AVAILABLE' ? 'bg-teal-800 text-white' : 'bg-slate-100 text-slate-700'}`}>
-              {metrics.available}
-            </span>
-          </button>
-
-          {/* Booked */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter('BOOKED')}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition cursor-pointer flex items-center gap-2 ${
-              statusFilter === 'BOOKED'
-                ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-rose-500" />
-            <span>Booked</span>
-            <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded ${statusFilter === 'BOOKED' ? 'bg-teal-800 text-white' : 'bg-slate-100 text-slate-700'}`}>
-              {metrics.booked}
-            </span>
-          </button>
-
-          {/* Hold */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter('HOLD')}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition cursor-pointer flex items-center gap-2 ${
-              statusFilter === 'HOLD'
-                ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-amber-500" />
-            <span>Hold</span>
-            <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded ${statusFilter === 'HOLD' ? 'bg-teal-800 text-white' : 'bg-slate-100 text-slate-700'}`}>
-              {metrics.hold}
-            </span>
-          </button>
-
-          {/* Registered */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter('REGISTERED')}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition cursor-pointer flex items-center gap-2 ${
-              statusFilter === 'REGISTERED'
-                ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-purple-500" />
-            <span>Registered</span>
-            <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded ${statusFilter === 'REGISTERED' ? 'bg-teal-800 text-white' : 'bg-slate-100 text-slate-700'}`}>
-              {metrics.registered}
-            </span>
-          </button>
         </div>
       </div>
 
@@ -462,25 +403,21 @@ const PlotAvailabilityPage = () => {
                 </div>
               </div>
 
-              {/* Grid of Plots - Clean, uniform white card design */}
+              {/* Grid of Plots - Status-bordered card design */}
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2">
                 {sPlots.map((plot) => {
                   const cfg = STATUS_CONFIG[plot.status] || STATUS_CONFIG.AVAILABLE;
-                  const isAvailable = plot.status === 'AVAILABLE';
-                  const isBooked = plot.status === 'BOOKED' || plot.status === 'REGISTERED';
                   const hasCorner = plot.plotType === 'CORNER';
 
                   return (
                     <div
                       key={plot._id}
                       onClick={() => setInspectPlot(plot)}
-                      className={`p-2.5 bg-white border rounded-xl flex flex-col justify-between transition cursor-pointer select-none relative group min-h-[4.25rem] shadow-2xs hover:border-slate-400 ${
-                        isBooked ? 'bg-slate-50/60 border-slate-200 opacity-75' : 'border-slate-200 hover:shadow-xs'
-                      }`}
+                      className={`p-2.5 border-[1.5px] rounded-xl flex flex-col justify-between transition cursor-pointer select-none relative group min-h-[4.25rem] shadow-2xs ${cfg.cardCls}`}
                     >
                       {/* Top: Plot Number & Corner badge */}
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-bold text-slate-800 tracking-tight">
+                        <span className="text-[13px] font-extrabold text-teal-800 tracking-tight">
                           {plot.plotNumber}
                         </span>
                         {hasCorner && (
@@ -527,19 +464,16 @@ const PlotAvailabilityPage = () => {
             <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2">
               {groupedSeriesPlots.standalonePlots.map((plot) => {
                 const cfg = STATUS_CONFIG[plot.status] || STATUS_CONFIG.AVAILABLE;
-                const isBooked = plot.status === 'BOOKED' || plot.status === 'REGISTERED';
                 const hasCorner = plot.plotType === 'CORNER';
 
                 return (
                   <div
                     key={plot._id}
                     onClick={() => setInspectPlot(plot)}
-                    className={`p-2.5 bg-white border rounded-xl flex flex-col justify-between transition cursor-pointer select-none relative group min-h-[4.25rem] shadow-2xs hover:border-slate-400 ${
-                      isBooked ? 'bg-slate-50/60 border-slate-200 opacity-75' : 'border-slate-200 hover:shadow-xs'
-                    }`}
+                    className={`p-2.5 border-[1.5px] rounded-xl flex flex-col justify-between transition cursor-pointer select-none relative group min-h-[4.25rem] shadow-2xs ${cfg.cardCls}`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-bold text-slate-800 tracking-tight">
+                      <span className="text-[13px] font-extrabold text-teal-800 tracking-tight">
                         {plot.plotNumber}
                       </span>
                       {hasCorner && (
@@ -610,9 +544,8 @@ const PlotAvailabilityPage = () => {
                   Status
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                    STATUS_CONFIG[inspectPlot.status]?.badgeCls || 'bg-slate-100 text-slate-700'
-                  }`}
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${STATUS_CONFIG[inspectPlot.status]?.badgeCls || 'bg-slate-100 text-slate-700'
+                    }`}
                 >
                   <span className={`w-1.5 h-1.5 rounded-full ${STATUS_CONFIG[inspectPlot.status]?.dotCls || 'bg-slate-400'}`} />
                   <span>{STATUS_CONFIG[inspectPlot.status]?.label || inspectPlot.status}</span>
