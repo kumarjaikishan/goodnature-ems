@@ -2930,6 +2930,19 @@ class PlotDeveloperService {
     const sponsor = await User.findByIdAndUpdate(id, updateOps, { new: true })
       .populate('sponsorId', 'name sponsorCode mobile email branchIds')
       .populate('branchIds', 'name location');
+
+    if (sponsor) {
+      const ledgerUpdate = {
+        name: sponsor.name || 'Business Developer',
+        empId: sponsor.sponsorCode || sponsor.customerId || '',
+        profileImage: sponsor.profileImage || sponsor.photo || '',
+      };
+      const ledgerFilter = sponsor.ledgerId
+        ? { $or: [{ sponsorId: sponsor._id }, { _id: sponsor.ledgerId }] }
+        : { sponsorId: sponsor._id };
+      await Ledger.updateMany(ledgerFilter, { $set: ledgerUpdate });
+    }
+
     return sponsor;
   }
 

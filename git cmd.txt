@@ -16,3 +16,6 @@ git merge development
 git push origin development main
 
 git checkout development
+
+git add -A; git commit -m "hey"; git checkout main; git merge development
+git push origin development main; git checkout development

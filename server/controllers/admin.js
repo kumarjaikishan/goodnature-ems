@@ -810,19 +810,47 @@ const editAdmin = async (req, res, next) => {
             }
         }
 
-        // Sync linked user_cash ledger name and image
+        // Sync linked ledgers (user_cash, sponsor, employee) with updated name and profileImage
         try {
             const Ledger = mongoose.model('Ledger');
-            const ledgerUpdate = { name: `${name.trim()} (Cash Ledger)` };
-            if (fields.profileImage) {
-                ledgerUpdate.profileImage = fields.profileImage;
+            const effectiveName = (updatedUser?.name || name || '').trim();
+            const hasImageUpdate = fields.profileImage !== undefined;
+            const effectiveImg = hasImageUpdate ? fields.profileImage : (updatedUser?.profileImage || '');
+
+            if (effectiveName || hasImageUpdate) {
+                const cashLedgerUpdate = {};
+                if (effectiveName) cashLedgerUpdate.name = `${effectiveName} (Cash Ledger)`;
+                if (hasImageUpdate) cashLedgerUpdate.profileImage = effectiveImg;
+                if (Object.keys(cashLedgerUpdate).length > 0) {
+                    await Ledger.updateMany(
+                        { assignedUserId: id, ledgerType: 'user_cash' },
+                        { $set: cashLedgerUpdate }
+                    );
+                }
+
+                const sponsorLedgerUpdate = {};
+                if (effectiveName) sponsorLedgerUpdate.name = effectiveName;
+                if (hasImageUpdate) sponsorLedgerUpdate.profileImage = effectiveImg;
+                if (Object.keys(sponsorLedgerUpdate).length > 0) {
+                    await Ledger.updateMany(
+                        { sponsorId: id, ledgerType: 'sponsor' },
+                        { $set: sponsorLedgerUpdate }
+                    );
+                }
+
+                if (hasImageUpdate) {
+                    const Employee = mongoose.model('employee');
+                    const linkedEmp = await Employee.findOne({ userid: id }).select('_id ledgerId').lean();
+                    if (linkedEmp) {
+                        const empFilter = linkedEmp.ledgerId
+                            ? { $or: [{ employeeId: linkedEmp._id }, { _id: linkedEmp.ledgerId }] }
+                            : { employeeId: linkedEmp._id };
+                        await Ledger.updateMany(empFilter, { $set: { profileImage: effectiveImg } });
+                    }
+                }
             }
-            await Ledger.updateMany(
-                { assignedUserId: id, ledgerType: 'user_cash' },
-                { $set: ledgerUpdate }
-            );
         } catch (lErr) {
-            console.error("Error syncing user cash ledger on edit:", lErr);
+            console.error("Error syncing linked ledgers on edit:", lErr);
         }
 
         if (checkPermission?.invalidatePermissionCache) {

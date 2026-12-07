@@ -191,8 +191,9 @@ const createLedgerForSponsors = async () => {
           ledger.name = sp.name;
           updated = true;
         }
-        if (sp.profileImage && ledger.profileImage !== sp.profileImage) {
-          ledger.profileImage = sp.profileImage;
+        const expectedProfileImg = sp.profileImage || sp.photo || "";
+        if ((ledger.profileImage || "") !== expectedProfileImg) {
+          ledger.profileImage = expectedProfileImg;
           updated = true;
         }
         if (ledger.ledgerType !== 'sponsor') { 

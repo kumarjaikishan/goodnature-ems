@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, FileSpreadsheet, RefreshCw, X } from 'lucide-react';
+import { Search, FileSpreadsheet, RefreshCw, X, Eye } from 'lucide-react';
 import api from '@/api/axios';
 import { toast } from '@/utils/toast';
 import { Select } from '@/components/ui/Select';
 import DataTable from '@/components/common/DataTable';
+import Modalbox from '@/components/custommodal/Modalbox';
 
 const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
   const [rows, setRows] = useState([]);
@@ -14,6 +15,7 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
   const [thanaFilter, setThanaFilter] = useState('ALL');
   const [khataFilter, setKhataFilter] = useState('ALL');
   const [khasraFilter, setKhasraFilter] = useState('ALL');
+  const [selectedRow, setSelectedRow] = useState(null);
 
   const fetchReport = async () => {
     setLoading(true);
@@ -176,28 +178,6 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
         width: '155px',
       },
       {
-        name: 'Customer Name',
-        selector: (row) => row.customerName || '-',
-        cell: (row) => (
-          <span className="text-xs font-semibold text-slate-800 whitespace-nowrap">
-            {row.customerName || '-'}
-          </span>
-        ),
-        sortable: true,
-        minWidth: '150px',
-      },
-      {
-        name: 'Sale Deed No',
-        selector: (row) => row.saleDeedNo || '-',
-        cell: (row) => (
-          <span className="text-xs font-mono text-slate-700 whitespace-nowrap">
-            {row.saleDeedNo || '-'}
-          </span>
-        ),
-        sortable: true,
-        minWidth: '155px',
-      },
-      {
         name: 'Sale Area (Dismil)',
         selector: (row) => Number(row.saleArea) || 0,
         cell: (row) => (
@@ -206,7 +186,7 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
           </span>
         ),
         sortable: true,
-        width: '135px',
+        width: '140px',
       },
       {
         name: 'Balance Area (Dismil)',
@@ -219,9 +199,50 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
         sortable: true,
         width: '150px',
       },
+      {
+        name: 'Action',
+        center: true,
+        width: '85px',
+        cell: (row) => (
+          <button
+            type="button"
+            onClick={() => setSelectedRow(row)}
+            title="View Customers & Sale Deeds"
+            className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-teal-50 text-teal-700 hover:bg-teal-100 hover:text-teal-900 border border-teal-200 transition cursor-pointer"
+          >
+            <Eye size={15} />
+          </button>
+        ),
+      },
     ],
     []
   );
+
+  const totals = useMemo(() => {
+    return filteredRows.reduce(
+      (acc, r) => ({
+        purchase: acc.purchase + (Number(r.purchaseArea) || 0),
+        sale: acc.sale + (Number(r.saleArea) || 0),
+        balance: acc.balance + (Number(r.balanceArea) || 0),
+      }),
+      { purchase: 0, sale: 0, balance: 0 }
+    );
+  }, [filteredRows]);
+
+  const modalAllocations = useMemo(() => {
+    if (!selectedRow) return [];
+    const agrKey = String(selectedRow.purchaseAgreementDeedNo || '').trim();
+    const matching =
+      agrKey && agrKey !== '-'
+        ? rows.filter((r) => String(r.purchaseAgreementDeedNo || '').trim() === agrKey)
+        : [selectedRow];
+    return matching.filter(
+      (r) =>
+        (r.customerName && r.customerName !== '-') ||
+        (r.saleDeedNo && r.saleDeedNo !== '-') ||
+        Number(r.saleArea) > 0
+    );
+  }, [selectedRow, rows]);
 
   const handleExportCSV = () => {
     if (filteredRows.length === 0) {
@@ -420,6 +441,22 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
 
       {/* Report DataTable */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs">
+          <span className="font-bold text-slate-600 uppercase tracking-wider">
+            Summary ({filteredRows.length} {filteredRows.length === 1 ? 'record' : 'records'})
+          </span>
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="text-slate-700">
+              Total Purchase: <strong className="font-mono text-slate-900">{formatArea(totals.purchase)} Dismil</strong>
+            </span>
+            <span className="text-slate-700">
+              Total Sale: <strong className="font-mono text-rose-700">{formatArea(totals.sale)} Dismil</strong>
+            </span>
+            <span className="text-slate-700">
+              Total Balance: <strong className="font-mono text-emerald-700">{formatArea(totals.balance)} Dismil</strong>
+            </span>
+          </div>
+        </div>
         <DataTable
           columns={columns}
           data={filteredRows}
@@ -431,6 +468,82 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
           noDataMessage="No purchase/sale area records found."
         />
       </div>
+
+      {/* Agreement Customers & Sale Deeds Modal */}
+      <Modalbox
+        open={Boolean(selectedRow)}
+        onClose={() => setSelectedRow(null)}
+        title={`Agreement Details — ${selectedRow?.purchaseAgreementDeedNo || '-'}`}
+        maxWidth="max-w-3xl"
+      >
+        {selectedRow && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs">
+              <div>
+                <span className="text-slate-500 block">Project</span>
+                <span className="font-bold text-slate-900">{selectedRow.projectName || '-'}</span>
+              </div>
+              <div>
+                <span className="text-slate-500 block">Mauja / Thana</span>
+                <span className="font-bold text-slate-900">
+                  {selectedRow.maujaName || '-'} / {selectedRow.thanaNo || '-'}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 block">Khata / Khasra</span>
+                <span className="font-bold font-mono text-slate-900">
+                  {selectedRow.khataNo || '-'} / {selectedRow.khasraNo || '-'}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 block">Purchase Area</span>
+                <span className="font-bold font-mono text-teal-800">
+                  {formatArea(selectedRow.purchaseArea)} Dismil
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 block">Total Customers / Deeds</span>
+                <span className="font-bold text-slate-900">{modalAllocations.length}</span>
+              </div>
+            </div>
+
+            {modalAllocations.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                No customer or sale deed allocated to this agreement yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-teal-900 text-white">
+                      <th className="py-2.5 px-3 font-bold">S.N</th>
+                      <th className="py-2.5 px-3 font-bold">Customer Name</th>
+                      <th className="py-2.5 px-3 font-bold">Sale Deed No</th>
+                      <th className="py-2.5 px-3 font-bold text-right">Sale Area (Dismil)</th>
+                      <th className="py-2.5 px-3 font-bold text-right">Balance Area (Dismil)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {modalAllocations.map((item, i) => (
+                      <tr key={`${item.saleDeedNo}-${i}`} className="hover:bg-slate-50">
+                        <td className="py-2 px-3 font-semibold text-slate-600">{i + 1}</td>
+                        <td className="py-2 px-3 font-semibold text-slate-900">{item.customerName || '-'}</td>
+                        <td className="py-2 px-3 font-mono text-slate-700">{item.saleDeedNo || '-'}</td>
+                        <td className="py-2 px-3 font-mono font-semibold text-rose-700 text-right">
+                          {formatArea(item.saleArea)}
+                        </td>
+                        <td className="py-2 px-3 font-mono font-bold text-emerald-700 text-right">
+                          {formatArea(item.balanceArea)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </Modalbox>
     </div>
   );
 };
