@@ -59,7 +59,14 @@ mongoose.startSession = async function (...args) {
   return session;
 };
 
-mongoose.connect(process.env.db).then(async () => {
+mongoose.connect(process.env.db, {
+  maxPoolSize: 15,
+  minPoolSize: 2,
+  serverSelectionTimeoutMS: 10000,
+  socketTimeoutMS: 45000,
+  maxIdleTimeMS: 60000,
+  family: 4,
+}).then(async () => {
   console.log("connection to Mongodb successful");
   await checkTransactionSupport();
 }).catch((e) => {
