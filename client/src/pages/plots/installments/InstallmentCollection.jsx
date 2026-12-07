@@ -722,6 +722,7 @@ const InstallmentCollection = ({ type, initialView }) => {
       const bookingNo = (r.bookingId?.bookingNumber || '').toLowerCase();
       const plotNo = (r.bookingId?.plotId?.plotNumber || '').toLowerCase();
       const customerName = (r.bookingId?.customerId?.name || '').toLowerCase();
+      const customerCode = (r.bookingId?.customerId?.customerId || '').toLowerCase();
       const receiptType = (r.receiptType || '').toLowerCase();
       const paymentMode = (r.paymentMode || '').toLowerCase();
       const txRef = (r.transactionReference || '').toLowerCase();
@@ -732,6 +733,7 @@ const InstallmentCollection = ({ type, initialView }) => {
         bookingNo.includes(query) ||
         plotNo.includes(query) ||
         customerName.includes(query) ||
+        customerCode.includes(query) ||
         receiptType.includes(query) ||
         paymentMode.includes(query) ||
         txRef.includes(query)

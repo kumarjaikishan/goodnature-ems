@@ -50,9 +50,12 @@ const PlotBookingDetails = () => {
   const userRole = getRole();
   const isSponsor = userRole === 'sponsor';
 
-  const formatPercent = (val, fallback = 0) => {
-    const num = val !== undefined && val !== null ? Number(val) : fallback;
-    if (isNaN(num)) return `${fallback}%`;
+  const formatPercent = (val, fallback = null) => {
+    if (val === undefined || val === null) {
+      return fallback !== null ? `${fallback}%` : '—';
+    }
+    const num = Number(val);
+    if (isNaN(num)) return fallback !== null ? `${fallback}%` : '—';
     return `${Number(num.toFixed(3))}%`;
   };
 
@@ -746,11 +749,11 @@ const PlotBookingDetails = () => {
                 <span className="text-[10px] font-bold text-slate-600 block uppercase">BA (Associate)</span>
                 <div className="mt-1 flex items-center justify-center gap-1.5 font-mono text-xs">
                   <span className="text-emerald-700 font-bold" title="Downpayment Rate">
-                    DP: {formatPercent(booking.downpaymentPromoterCommissionPercent ?? booking.promoterCommissionPercent, 5)}
+                    DP: {formatPercent(booking.downpaymentPromoterCommissionPercent ?? booking.promoterCommissionPercent)}
                   </span>
                   <span className="text-slate-300">|</span>
                   <span className="text-teal-700 font-bold" title="EMI Rate">
-                    EMI: {formatPercent(booking.emiPromoterCommissionPercent ?? booking.promoterCommissionPercent, 4)}
+                    EMI: {formatPercent(booking.emiPromoterCommissionPercent ?? booking.promoterCommissionPercent)}
                   </span>
                 </div>
               </div>
@@ -760,11 +763,11 @@ const PlotBookingDetails = () => {
                 <span className="text-[10px] font-bold text-slate-600 block uppercase">BP (Partner)</span>
                 <div className="mt-1 flex items-center justify-center gap-1.5 font-mono text-xs">
                   <span className="text-emerald-700 font-bold" title="Downpayment Rate">
-                    DP: {formatPercent(booking.downpaymentBpCommissionPercent ?? booking.bpCommissionPercent ?? booking.developerCommissionPercent, 1)}
+                    DP: {formatPercent(booking.downpaymentBpCommissionPercent ?? booking.bpCommissionPercent ?? booking.developerCommissionPercent)}
                   </span>
                   <span className="text-slate-300">|</span>
                   <span className="text-teal-700 font-bold" title="EMI Rate">
-                    EMI: {formatPercent(booking.emiBpCommissionPercent ?? booking.bpCommissionPercent ?? booking.developerCommissionPercent, 1)}
+                    EMI: {formatPercent(booking.emiBpCommissionPercent ?? booking.bpCommissionPercent ?? booking.developerCommissionPercent)}
                   </span>
                 </div>
               </div>
@@ -774,11 +777,11 @@ const PlotBookingDetails = () => {
                 <span className="text-[10px] font-bold text-slate-600 block uppercase">Branch Partner</span>
                 <div className="mt-1 flex items-center justify-center gap-1.5 font-mono text-xs">
                   <span className="text-emerald-700 font-bold" title="Downpayment Rate">
-                    DP: {formatPercent(booking.downpaymentBranchCommissionPercent ?? booking.branchCommissionPercent, 0.5)}
+                    DP: {formatPercent(booking.downpaymentBranchCommissionPercent ?? booking.branchCommissionPercent)}
                   </span>
                   <span className="text-slate-300">|</span>
                   <span className="text-teal-700 font-bold" title="EMI Rate">
-                    EMI: {formatPercent(booking.emiBranchCommissionPercent ?? booking.branchCommissionPercent, 0.5)}
+                    EMI: {formatPercent(booking.emiBranchCommissionPercent ?? booking.branchCommissionPercent)}
                   </span>
                 </div>
               </div>

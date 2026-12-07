@@ -205,14 +205,14 @@ class PlotDeveloperService {
 
       const receiptDate = receipt.createdAt ? new Date(receipt.createdAt) : new Date();
 
-      const receiptTypeFormatted = receipt.receiptType === 'DOWNPAYMENT'
+      const receiptTypeFormatted = (
+        receipt.receiptType === 'DOWNPAYMENT' ||
+        receipt.receiptType === 'FULL_PAYMENT' ||
+        receipt.receiptType === 'BOOKING'
+      )
         ? 'Downpayment'
         : receipt.receiptType === 'INSTALLMENT'
         ? 'EMI'
-        : receipt.receiptType === 'FULL_PAYMENT'
-        ? 'Full Payment'
-        : receipt.receiptType === 'BOOKING'
-        ? 'Booking'
         : (receipt.receiptType || 'Collection');
 
       const colAmtFormatted = collectionPrincipal.toLocaleString('en-IN');
@@ -388,6 +388,9 @@ class PlotDeveloperService {
       const branchFixedPct = slabBranchPct;
       const combinedFixedPct = +(baFixedPct + bpFixedPct).toFixed(3);
       const paymentCategory = isReceiptDownpayment ? 'Downpayment' : 'EMI';
+      const receiptTypeLabel = paymentCategory === receiptTypeFormatted
+        ? paymentCategory
+        : `${paymentCategory} (${receiptTypeFormatted})`;
 
       const alreadyHasBa = existingReceiptComms.some(c => c.commissionRole === 'DIRECT_DEVELOPER' || c.commissionRole === 'PROMOTER');
       const alreadyHasBp = existingReceiptComms.some(c => c.commissionRole === 'DEVELOPER_OVERRIDE');
@@ -407,7 +410,7 @@ class PlotDeveloperService {
 
         // Idempotent instant ledger posting
         let ledgerEntryId = null;
-        const directRemarks = `F.Comm (${combinedFixedPct}%) on ₹${colAmtFormatted} | ${paymentCategory} (${receiptTypeFormatted}) | Receipt #${receipt.receiptNumber || ''} | Booking #${booking.bookingNumber || ''}`;
+        const directRemarks = `F.Comm (${combinedFixedPct}%) on ₹${colAmtFormatted} | ${receiptTypeLabel} | Receipt #${receipt.receiptNumber || ''} | Booking #${booking.bookingNumber || ''}`;
         if (fixedAmt > 0 && receipt.status !== 'PENDING') {
           const sponsorLedger = await Ledger.findOne({ sponsorId: sponsorDoc._id }).session(session);
           let existingEntry = sponsorLedger ? await Entry.findOne({
@@ -490,7 +493,7 @@ class PlotDeveloperService {
         const baTotalAmt = Math.round((baFixedAmt + baIncentiveAmt) * 100) / 100;
 
         let baLedgerEntryId = null;
-        const baRemarks = `F.Comm (${baFixedPct}%) on ₹${colAmtFormatted} | ${paymentCategory} (${receiptTypeFormatted}) | Receipt #${receipt.receiptNumber || ''} | Booking #${booking.bookingNumber || ''}`;
+        const baRemarks = `F.Comm (${baFixedPct}%) on ₹${colAmtFormatted} | ${receiptTypeLabel} | Receipt #${receipt.receiptNumber || ''} | Booking #${booking.bookingNumber || ''}`;
         if (baFixedAmt > 0 && receipt.status !== 'PENDING') {
           const baLedger = await Ledger.findOne({ sponsorId: sponsorDoc._id }).session(session);
           let existingEntry = baLedger ? await Entry.findOne({
@@ -572,7 +575,7 @@ class PlotDeveloperService {
           const bpTotalAmt = Math.round((bpFixedAmt + bpIncentiveAmt) * 100) / 100;
 
           let bpLedgerEntryId = null;
-          const bpRemarks = `F.Comm (${bpFixedPct}%) on ₹${colAmtFormatted} | ${paymentCategory} (${receiptTypeFormatted}) | Receipt #${receipt.receiptNumber || ''} | Booking #${booking.bookingNumber || ''} | BA: ${sponsorDoc.name}`;
+          const bpRemarks = `F.Comm (${bpFixedPct}%) on ₹${colAmtFormatted} | ${receiptTypeLabel} | Receipt #${receipt.receiptNumber || ''} | Booking #${booking.bookingNumber || ''} | BA: ${sponsorDoc.name}`;
           if (bpFixedAmt > 0 && receipt.status !== 'PENDING') {
             const bpLedger = await Ledger.findOne({ sponsorId: parentDevId }).session(session);
             let existingEntry = bpLedger ? await Entry.findOne({
@@ -2258,14 +2261,10 @@ class PlotDeveloperService {
       let rType = 'Collection';
       if (c.businessType === 'PLOT_PRODUCT') {
         rType = 'Product Collection';
-      } else if (c.receiptId?.receiptType === 'DOWNPAYMENT') {
+      } else if (c.receiptId?.receiptType === 'DOWNPAYMENT' || c.receiptId?.receiptType === 'FULL_PAYMENT' || c.receiptId?.receiptType === 'BOOKING') {
         rType = 'Downpayment';
       } else if (c.receiptId?.receiptType === 'INSTALLMENT') {
         rType = 'EMI';
-      } else if (c.receiptId?.receiptType === 'FULL_PAYMENT') {
-        rType = 'Full Payment';
-      } else if (c.receiptId?.receiptType === 'BOOKING') {
-        rType = 'Booking';
       } else if (c.receiptId?.receiptType) {
         rType = c.receiptId.receiptType;
       }

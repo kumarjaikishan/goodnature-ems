@@ -43,13 +43,24 @@ export const getReceiptColumns = ({
     {
       name: 'Customer',
       selector: (row) => row.bookingId?.customerId?.name || '-',
-      cell: (row) => (
-        <span className="font-bold text-slate-900 text-xs truncate max-w-[130px]" title={row.bookingId?.customerId?.name || ''}>
-          {row.bookingId?.customerId?.name || '-'}
-        </span>
-      ),
+      cell: (row) => {
+        const custName = row.bookingId?.customerId?.name || '-';
+        const custCode = row.bookingId?.customerId?.customerId;
+        return (
+          <div className="flex flex-col gap-0.5 text-left py-0.5 min-w-0">
+            <span className="font-bold text-slate-900 text-xs truncate max-w-[150px]" title={custName}>
+              {custName}
+            </span>
+            {custCode && (
+              <span className="text-[10px] font-mono font-medium text-slate-500 whitespace-nowrap select-all">
+                {custCode}
+              </span>
+            )}
+          </div>
+        );
+      },
       sortable: true,
-      minWidth: '110px',
+      minWidth: '140px',
       grow: 1,
     },
     {

@@ -260,10 +260,10 @@ export default function PlotBookingEditPage() {
         agreementNumber: b.agreementNumber || '',
         notes: b.notes || '',
         reason: b.reason || b.adminNarration || '',
-        promoterCommissionPercent: b.promoterCommissionPercent !== undefined ? Number(b.promoterCommissionPercent) : 5.0,
-        developerCommissionPercent: b.developerCommissionPercent !== undefined ? Number(b.developerCommissionPercent) : 1.0,
-        bpCommissionPercent: b.bpCommissionPercent !== undefined ? Number(b.bpCommissionPercent) : 1.0,
-        branchCommissionPercent: b.branchCommissionPercent !== undefined ? Number(b.branchCommissionPercent) : 0,
+        promoterCommissionPercent: b.promoterCommissionPercent !== undefined ? Number(b.promoterCommissionPercent) : undefined,
+        developerCommissionPercent: b.developerCommissionPercent !== undefined ? Number(b.developerCommissionPercent) : undefined,
+        bpCommissionPercent: b.bpCommissionPercent !== undefined ? Number(b.bpCommissionPercent) : undefined,
+        branchCommissionPercent: b.branchCommissionPercent !== undefined ? Number(b.branchCommissionPercent) : undefined,
         downpaymentPromoterCommissionPercent: b.downpaymentPromoterCommissionPercent !== undefined ? Number(b.downpaymentPromoterCommissionPercent) : undefined,
         emiPromoterCommissionPercent: b.emiPromoterCommissionPercent !== undefined ? Number(b.emiPromoterCommissionPercent) : undefined,
         downpaymentBpCommissionPercent: b.downpaymentBpCommissionPercent !== undefined ? Number(b.downpaymentBpCommissionPercent) : undefined,
@@ -463,38 +463,36 @@ export default function PlotBookingEditPage() {
       (s) => getSlabValue(s) === selectedVal || s.planName === selectedVal || String(s.tenureMonths) === selectedVal
     );
     if (matched) {
-      const dpBaPct = Number(matched.fdPromoterCommissionPercent ?? 5.0);
-      const emiBaPct = Number(matched.rdPromoterCommissionPercent ?? 4.0);
-      const dpBpPct = Number(matched.bpFdCommissionPercent ?? 1.0);
-      const emiBpPct = Number(matched.bpRdCommissionPercent ?? 1.0);
-      const dpBranchPct = Number(matched.branchFdCommissionPercent ?? 0.5);
-      const emiBranchPct = Number(matched.branchRdCommissionPercent ?? 0.5);
-
-      const isOneTimeMode = paymentPlanMode === 'ONE_TIME';
-      const baPct = isOneTimeMode ? dpBaPct : emiBaPct;
-      const bpPct = isOneTimeMode ? dpBpPct : emiBpPct;
-      const branchPct = isOneTimeMode ? dpBranchPct : emiBranchPct;
-
       const canonicalName = getSlabValue(matched);
+      setForm((f) => {
+        // Preserve already-locked contract rates on existing bookings; only fill missing fields from slab
+        const dpBaPct = f.downpaymentPromoterCommissionPercent ?? (matched.fdPromoterCommissionPercent !== undefined ? Number(matched.fdPromoterCommissionPercent) : undefined);
+        const emiBaPct = f.emiPromoterCommissionPercent ?? (matched.rdPromoterCommissionPercent !== undefined ? Number(matched.rdPromoterCommissionPercent) : undefined);
+        const dpBpPct = f.downpaymentBpCommissionPercent ?? (matched.bpFdCommissionPercent !== undefined ? Number(matched.bpFdCommissionPercent) : undefined);
+        const emiBpPct = f.emiBpCommissionPercent ?? (matched.bpRdCommissionPercent !== undefined ? Number(matched.bpRdCommissionPercent) : undefined);
+        const dpBranchPct = f.downpaymentBranchCommissionPercent ?? (matched.branchFdCommissionPercent !== undefined ? Number(matched.branchFdCommissionPercent) : undefined);
+        const emiBranchPct = f.emiBranchCommissionPercent ?? (matched.branchRdCommissionPercent !== undefined ? Number(matched.branchRdCommissionPercent) : undefined);
+        const isOneTimeMode = paymentPlanMode === 'ONE_TIME';
 
-      setForm((f) => ({
-        ...f,
-        planName: canonicalName,
-        tenureMonths: Number(matched.tenureMonths),
-        promoterCommissionPercent: baPct,
-        developerCommissionPercent: bpPct,
-        bpCommissionPercent: bpPct,
-        branchCommissionPercent: branchPct,
-        downpaymentPromoterCommissionPercent: dpBaPct,
-        emiPromoterCommissionPercent: emiBaPct,
-        downpaymentBpCommissionPercent: dpBpPct,
-        emiBpCommissionPercent: emiBpPct,
-        downpaymentBranchCommissionPercent: dpBranchPct,
-        emiBranchCommissionPercent: emiBranchPct,
-        rdMaturityPercent: Number(matched.rdMaturityPercent || 0),
-        fdMaturityPercent: Number(matched.fdMaturityPercent || 0),
-        annualInterestRate: Number(matched.annualInterestRate ?? 10.5),
-      }));
+        return {
+          ...f,
+          planName: canonicalName,
+          tenureMonths: Number(matched.tenureMonths),
+          promoterCommissionPercent: f.promoterCommissionPercent ?? (isOneTimeMode ? dpBaPct : emiBaPct),
+          developerCommissionPercent: f.developerCommissionPercent ?? (isOneTimeMode ? dpBpPct : emiBpPct),
+          bpCommissionPercent: f.bpCommissionPercent ?? (isOneTimeMode ? dpBpPct : emiBpPct),
+          branchCommissionPercent: f.branchCommissionPercent ?? (isOneTimeMode ? dpBranchPct : emiBranchPct),
+          downpaymentPromoterCommissionPercent: dpBaPct,
+          emiPromoterCommissionPercent: emiBaPct,
+          downpaymentBpCommissionPercent: dpBpPct,
+          emiBpCommissionPercent: emiBpPct,
+          downpaymentBranchCommissionPercent: dpBranchPct,
+          emiBranchCommissionPercent: emiBranchPct,
+          rdMaturityPercent: Number(matched.rdMaturityPercent || 0),
+          fdMaturityPercent: Number(matched.fdMaturityPercent || 0),
+          annualInterestRate: Number(matched.annualInterestRate ?? 10.5),
+        };
+      });
 
       if (Number(matched.tenureMonths) > 0) {
         setInstallmentCount(Number(matched.tenureMonths));
@@ -1161,16 +1159,16 @@ export default function PlotBookingEditPage() {
                     if (currentSchemeSlab) {
                       setForm((f) => ({
                         ...f,
-                        promoterCommissionPercent: Number(currentSchemeSlab.fdPromoterCommissionPercent ?? 5.0),
-                        developerCommissionPercent: Number(currentSchemeSlab.bpFdCommissionPercent ?? 1.0),
-                        bpCommissionPercent: Number(currentSchemeSlab.bpFdCommissionPercent ?? 1.0),
-                        branchCommissionPercent: Number(currentSchemeSlab.branchFdCommissionPercent ?? 0.5),
-                        downpaymentPromoterCommissionPercent: Number(currentSchemeSlab.fdPromoterCommissionPercent ?? 5.0),
-                        emiPromoterCommissionPercent: Number(currentSchemeSlab.rdPromoterCommissionPercent ?? 4.0),
-                        downpaymentBpCommissionPercent: Number(currentSchemeSlab.bpFdCommissionPercent ?? 1.0),
-                        emiBpCommissionPercent: Number(currentSchemeSlab.bpRdCommissionPercent ?? 1.0),
-                        downpaymentBranchCommissionPercent: Number(currentSchemeSlab.branchFdCommissionPercent ?? 0.5),
-                        emiBranchCommissionPercent: Number(currentSchemeSlab.branchRdCommissionPercent ?? 0.5),
+                        promoterCommissionPercent: f.downpaymentPromoterCommissionPercent ?? f.promoterCommissionPercent ?? (currentSchemeSlab.fdPromoterCommissionPercent !== undefined ? Number(currentSchemeSlab.fdPromoterCommissionPercent) : undefined),
+                        developerCommissionPercent: f.downpaymentBpCommissionPercent ?? f.developerCommissionPercent ?? (currentSchemeSlab.bpFdCommissionPercent !== undefined ? Number(currentSchemeSlab.bpFdCommissionPercent) : undefined),
+                        bpCommissionPercent: f.downpaymentBpCommissionPercent ?? f.bpCommissionPercent ?? (currentSchemeSlab.bpFdCommissionPercent !== undefined ? Number(currentSchemeSlab.bpFdCommissionPercent) : undefined),
+                        branchCommissionPercent: f.downpaymentBranchCommissionPercent ?? f.branchCommissionPercent ?? (currentSchemeSlab.branchFdCommissionPercent !== undefined ? Number(currentSchemeSlab.branchFdCommissionPercent) : undefined),
+                        downpaymentPromoterCommissionPercent: f.downpaymentPromoterCommissionPercent ?? (currentSchemeSlab.fdPromoterCommissionPercent !== undefined ? Number(currentSchemeSlab.fdPromoterCommissionPercent) : undefined),
+                        emiPromoterCommissionPercent: f.emiPromoterCommissionPercent ?? (currentSchemeSlab.rdPromoterCommissionPercent !== undefined ? Number(currentSchemeSlab.rdPromoterCommissionPercent) : undefined),
+                        downpaymentBpCommissionPercent: f.downpaymentBpCommissionPercent ?? (currentSchemeSlab.bpFdCommissionPercent !== undefined ? Number(currentSchemeSlab.bpFdCommissionPercent) : undefined),
+                        emiBpCommissionPercent: f.emiBpCommissionPercent ?? (currentSchemeSlab.bpRdCommissionPercent !== undefined ? Number(currentSchemeSlab.bpRdCommissionPercent) : undefined),
+                        downpaymentBranchCommissionPercent: f.downpaymentBranchCommissionPercent ?? (currentSchemeSlab.branchFdCommissionPercent !== undefined ? Number(currentSchemeSlab.branchFdCommissionPercent) : undefined),
+                        emiBranchCommissionPercent: f.emiBranchCommissionPercent ?? (currentSchemeSlab.branchRdCommissionPercent !== undefined ? Number(currentSchemeSlab.branchRdCommissionPercent) : undefined),
                       }));
                     }
                   }}
@@ -1204,16 +1202,16 @@ export default function PlotBookingEditPage() {
                     if (currentSchemeSlab) {
                       setForm((f) => ({
                         ...f,
-                        promoterCommissionPercent: Number(currentSchemeSlab.rdPromoterCommissionPercent ?? 4.0),
-                        developerCommissionPercent: Number(currentSchemeSlab.bpRdCommissionPercent ?? 1.0),
-                        bpCommissionPercent: Number(currentSchemeSlab.bpRdCommissionPercent ?? 1.0),
-                        branchCommissionPercent: Number(currentSchemeSlab.branchRdCommissionPercent ?? 0.5),
-                        downpaymentPromoterCommissionPercent: Number(currentSchemeSlab.fdPromoterCommissionPercent ?? 5.0),
-                        emiPromoterCommissionPercent: Number(currentSchemeSlab.rdPromoterCommissionPercent ?? 4.0),
-                        downpaymentBpCommissionPercent: Number(currentSchemeSlab.bpFdCommissionPercent ?? 1.0),
-                        emiBpCommissionPercent: Number(currentSchemeSlab.bpRdCommissionPercent ?? 1.0),
-                        downpaymentBranchCommissionPercent: Number(currentSchemeSlab.branchFdCommissionPercent ?? 0.5),
-                        emiBranchCommissionPercent: Number(currentSchemeSlab.branchRdCommissionPercent ?? 0.5),
+                        promoterCommissionPercent: f.emiPromoterCommissionPercent ?? f.promoterCommissionPercent ?? (currentSchemeSlab.rdPromoterCommissionPercent !== undefined ? Number(currentSchemeSlab.rdPromoterCommissionPercent) : undefined),
+                        developerCommissionPercent: f.emiBpCommissionPercent ?? f.developerCommissionPercent ?? (currentSchemeSlab.bpRdCommissionPercent !== undefined ? Number(currentSchemeSlab.bpRdCommissionPercent) : undefined),
+                        bpCommissionPercent: f.emiBpCommissionPercent ?? f.bpCommissionPercent ?? (currentSchemeSlab.bpRdCommissionPercent !== undefined ? Number(currentSchemeSlab.bpRdCommissionPercent) : undefined),
+                        branchCommissionPercent: f.emiBranchCommissionPercent ?? f.branchCommissionPercent ?? (currentSchemeSlab.branchRdCommissionPercent !== undefined ? Number(currentSchemeSlab.branchRdCommissionPercent) : undefined),
+                        downpaymentPromoterCommissionPercent: f.downpaymentPromoterCommissionPercent ?? (currentSchemeSlab.fdPromoterCommissionPercent !== undefined ? Number(currentSchemeSlab.fdPromoterCommissionPercent) : undefined),
+                        emiPromoterCommissionPercent: f.emiPromoterCommissionPercent ?? (currentSchemeSlab.rdPromoterCommissionPercent !== undefined ? Number(currentSchemeSlab.rdPromoterCommissionPercent) : undefined),
+                        downpaymentBpCommissionPercent: f.downpaymentBpCommissionPercent ?? (currentSchemeSlab.bpFdCommissionPercent !== undefined ? Number(currentSchemeSlab.bpFdCommissionPercent) : undefined),
+                        emiBpCommissionPercent: f.emiBpCommissionPercent ?? (currentSchemeSlab.bpRdCommissionPercent !== undefined ? Number(currentSchemeSlab.bpRdCommissionPercent) : undefined),
+                        downpaymentBranchCommissionPercent: f.downpaymentBranchCommissionPercent ?? (currentSchemeSlab.branchFdCommissionPercent !== undefined ? Number(currentSchemeSlab.branchFdCommissionPercent) : undefined),
+                        emiBranchCommissionPercent: f.emiBranchCommissionPercent ?? (currentSchemeSlab.branchRdCommissionPercent !== undefined ? Number(currentSchemeSlab.branchRdCommissionPercent) : undefined),
                       }));
                     }
                   }}

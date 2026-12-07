@@ -2076,10 +2076,37 @@ class PlotBookingService {
       if (data.planName !== undefined) booking.planName = data.planName;
       if (data.projectId !== undefined) booking.projectId = data.projectId || null;
       if (data.projectName !== undefined) booking.projectName = data.projectName || '';
-      if (data.promoterCommissionPercent !== undefined) booking.promoterCommissionPercent = Number(data.promoterCommissionPercent) || 0;
-      if (data.developerCommissionPercent !== undefined) booking.developerCommissionPercent = Number(data.developerCommissionPercent) || 0;
-      if (data.bpCommissionPercent !== undefined) booking.bpCommissionPercent = Number(data.bpCommissionPercent) || 0;
-      if (data.branchCommissionPercent !== undefined) booking.branchCommissionPercent = Number(data.branchCommissionPercent) || 0;
+      // Preserve locked commission rates set at booking creation; only backfill if missing on legacy bookings
+      if (booking.downpaymentPromoterCommissionPercent == null && data.downpaymentPromoterCommissionPercent !== undefined) {
+        booking.downpaymentPromoterCommissionPercent = Number(data.downpaymentPromoterCommissionPercent);
+      }
+      if (booking.emiPromoterCommissionPercent == null && data.emiPromoterCommissionPercent !== undefined) {
+        booking.emiPromoterCommissionPercent = Number(data.emiPromoterCommissionPercent);
+      }
+      if (booking.downpaymentBpCommissionPercent == null && data.downpaymentBpCommissionPercent !== undefined) {
+        booking.downpaymentBpCommissionPercent = Number(data.downpaymentBpCommissionPercent);
+      }
+      if (booking.emiBpCommissionPercent == null && data.emiBpCommissionPercent !== undefined) {
+        booking.emiBpCommissionPercent = Number(data.emiBpCommissionPercent);
+      }
+      if (booking.downpaymentBranchCommissionPercent == null && data.downpaymentBranchCommissionPercent !== undefined) {
+        booking.downpaymentBranchCommissionPercent = Number(data.downpaymentBranchCommissionPercent);
+      }
+      if (booking.emiBranchCommissionPercent == null && data.emiBranchCommissionPercent !== undefined) {
+        booking.emiBranchCommissionPercent = Number(data.emiBranchCommissionPercent);
+      }
+      if (booking.promoterCommissionPercent == null && data.promoterCommissionPercent !== undefined) {
+        booking.promoterCommissionPercent = Number(data.promoterCommissionPercent) || 0;
+      }
+      if (booking.developerCommissionPercent == null && data.developerCommissionPercent !== undefined) {
+        booking.developerCommissionPercent = Number(data.developerCommissionPercent) || 0;
+      }
+      if (booking.bpCommissionPercent == null && data.bpCommissionPercent !== undefined) {
+        booking.bpCommissionPercent = Number(data.bpCommissionPercent) || 0;
+      }
+      if (booking.branchCommissionPercent == null && data.branchCommissionPercent !== undefined) {
+        booking.branchCommissionPercent = Number(data.branchCommissionPercent) || 0;
+      }
       if (data.rdMaturityPercent !== undefined) booking.rdMaturityPercent = Number(data.rdMaturityPercent) || 0;
       if (data.fdMaturityPercent !== undefined) booking.fdMaturityPercent = Number(data.fdMaturityPercent) || 0;
       if (data.annualInterestRate !== undefined) booking.annualInterestRate = Number(data.annualInterestRate) || 0;
@@ -2299,16 +2326,17 @@ class PlotBookingService {
           booking.emiRate = Number(emiRate) || 0;
         }
 
-        if (data.promoterCommissionPercent !== undefined) {
+        // Keep locked contract commission percentages immutable during booking edits
+        if (booking.promoterCommissionPercent == null && data.promoterCommissionPercent !== undefined) {
           booking.promoterCommissionPercent = Number(data.promoterCommissionPercent) || 0;
         }
-        if (data.developerCommissionPercent !== undefined) {
+        if (booking.developerCommissionPercent == null && data.developerCommissionPercent !== undefined) {
           booking.developerCommissionPercent = Number(data.developerCommissionPercent) || 0;
         }
-        if (data.bpCommissionPercent !== undefined) {
+        if (booking.bpCommissionPercent == null && data.bpCommissionPercent !== undefined) {
           booking.bpCommissionPercent = Number(data.bpCommissionPercent) || 0;
         }
-        if (data.branchCommissionPercent !== undefined) {
+        if (booking.branchCommissionPercent == null && data.branchCommissionPercent !== undefined) {
           booking.branchCommissionPercent = Number(data.branchCommissionPercent) || 0;
         }
 
