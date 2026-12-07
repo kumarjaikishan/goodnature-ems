@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Search, FileSpreadsheet, RefreshCw, X, Eye } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import api from '@/api/axios';
 import { toast } from '@/utils/toast';
 import { Select } from '@/components/ui/Select';
@@ -289,16 +290,11 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
     );
   }, [selectedRow, rows]);
 
-  const handleExportCSV = () => {
-    if (filteredRows.length === 0) {
+  const handleExportExcel = () => {
+    if (groupedRows.length === 0) {
       toast.info('No records available to export');
       return;
     }
-
-    const escapeCSV = (val) => {
-      const str = String(val ?? '').replace(/"/g, '""');
-      return `"${str}"`;
-    };
 
     const headers = [
       'S.N',
@@ -315,34 +311,85 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
       'BALANCE AREA (DISMIL)',
     ];
 
-    const csvRows = filteredRows.map((r, idx) =>
-      [
-        idx + 1,
-        escapeCSV(r.projectName || '-'),
-        escapeCSV(r.thanaNo || '-'),
-        escapeCSV(r.maujaName || '-'),
-        escapeCSV(r.khataNo || '-'),
-        escapeCSV(r.khasraNo || '-'),
-        escapeCSV(r.purchaseAgreementDeedNo || '-'),
-        formatArea(r.purchaseArea),
-        escapeCSV(r.customerName || '-'),
-        escapeCSV(r.saleDeedNo || '-'),
-        formatArea(r.saleArea),
-        formatArea(r.balanceArea),
-      ].join(',')
-    );
+    const aoa = [['PURCHASE AND SALE AREA REPORT'], headers];
+    const merges = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } }];
+    const mergeCols = [0, 1, 2, 3, 4, 5, 6, 7, 11];
+    const roundNum = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
-    const csvContent = ['PURCHASE AND SALE AREA REPORT', headers.join(','), ...csvRows].join('\n');
-    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Purchase_And_Sale_Area_Report_${new Date().toISOString().split('T')[0]}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    toast.success(`Exported ${filteredRows.length} rows to CSV`);
+    groupedRows.forEach((group, groupIdx) => {
+      const allocs =
+        Array.isArray(group.allocations) && group.allocations.length > 0
+          ? group.allocations
+          : [{ customerName: '-', saleDeedNo: '-', saleArea: 0 }];
+      const startRow = aoa.length;
+      const span = allocs.length;
+
+      allocs.forEach((alloc, i) => {
+        const isFirst = i === 0;
+        aoa.push([
+          isFirst ? groupIdx + 1 : null,
+          isFirst ? group.projectName || '-' : null,
+          isFirst ? group.thanaNo || '-' : null,
+          isFirst ? group.maujaName || '-' : null,
+          isFirst ? group.khataNo || '-' : null,
+          isFirst ? group.khasraNo || '-' : null,
+          isFirst ? group.purchaseAgreementDeedNo || '-' : null,
+          isFirst ? roundNum(group.purchaseArea) : null,
+          alloc.customerName || '-',
+          alloc.saleDeedNo || '-',
+          roundNum(alloc.saleArea),
+          isFirst ? roundNum(group.balanceArea) : null,
+        ]);
+      });
+
+      if (span > 1) {
+        for (const col of mergeCols) {
+          merges.push({
+            s: { r: startRow, c: col },
+            e: { r: startRow + span - 1, c: col },
+          });
+        }
+      }
+    });
+
+    const totalRowIndex = aoa.length;
+    aoa.push([
+      'TOTAL',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      roundNum(totals.purchase),
+      null,
+      null,
+      roundNum(totals.sale),
+      roundNum(totals.balance),
+    ]);
+    merges.push({ s: { r: totalRowIndex, c: 0 }, e: { r: totalRowIndex, c: 6 } });
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!merges'] = merges;
+    ws['!cols'] = [
+      { wch: 6 },
+      { wch: 22 },
+      { wch: 11 },
+      { wch: 16 },
+      { wch: 11 },
+      { wch: 12 },
+      { wch: 26 },
+      { wch: 22 },
+      { wch: 24 },
+      { wch: 20 },
+      { wch: 18 },
+      { wch: 22 },
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Area Report');
+    XLSX.writeFile(wb, `Purchase_And_Sale_Area_Report_${new Date().toISOString().split('T')[0]}.xlsx`);
+    toast.success(`Exported ${groupedRows.length} agreements to Excel`);
   };
 
   return (
@@ -474,12 +521,12 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
 
           <button
             type="button"
-            onClick={handleExportCSV}
-            disabled={loading || filteredRows.length === 0}
+            onClick={handleExportExcel}
+            disabled={loading || groupedRows.length === 0}
             className="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-white border border-slate-200 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <FileSpreadsheet size={14} className="text-emerald-600" />
-            Export CSV
+            Export Excel
           </button>
         </div>
       </div>
