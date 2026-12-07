@@ -90,6 +90,48 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
     });
   }, [rows, search, maujaFilter, thanaFilter, khataFilter, khasraFilter]);
 
+  const groupedRows = useMemo(() => {
+    const map = new Map();
+    for (const r of filteredRows) {
+      const key = [
+        r.projectName || '',
+        r.thanaNo || '',
+        r.maujaName || '',
+        r.khataNo || '',
+        r.khasraNo || '',
+        r.purchaseAgreementDeedNo || '',
+      ].join('|');
+
+      const saleAmt = Number(r.saleArea) || 0;
+      const hasAlloc =
+        (r.customerName && r.customerName !== '-') ||
+        (r.saleDeedNo && r.saleDeedNo !== '-') ||
+        saleAmt > 0;
+
+      if (!map.has(key)) {
+        const purchaseArea = Number(r.purchaseArea) || 0;
+        map.set(key, {
+          ...r,
+          purchaseArea,
+          saleArea: saleAmt,
+          balanceArea: Math.max(0, Math.round((purchaseArea - saleAmt) * 100) / 100),
+          allocations: hasAlloc ? [r] : [],
+        });
+      } else {
+        const existing = map.get(key);
+        existing.saleArea = Math.round((existing.saleArea + saleAmt) * 100) / 100;
+        existing.balanceArea = Math.max(
+          0,
+          Math.round((existing.purchaseArea - existing.saleArea) * 100) / 100
+        );
+        if (hasAlloc) {
+          existing.allocations.push(r);
+        }
+      }
+    }
+    return Array.from(map.values()).map((row, idx) => ({ ...row, sn: idx + 1 }));
+  }, [filteredRows]);
+
   const formatArea = (val) => {
     const num = Number(val);
     if (isNaN(num)) return '0.00';
@@ -219,7 +261,7 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
   );
 
   const totals = useMemo(() => {
-    return filteredRows.reduce(
+    return groupedRows.reduce(
       (acc, r) => ({
         purchase: acc.purchase + (Number(r.purchaseArea) || 0),
         sale: acc.sale + (Number(r.saleArea) || 0),
@@ -227,10 +269,13 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
       }),
       { purchase: 0, sale: 0, balance: 0 }
     );
-  }, [filteredRows]);
+  }, [groupedRows]);
 
   const modalAllocations = useMemo(() => {
     if (!selectedRow) return [];
+    if (Array.isArray(selectedRow.allocations)) {
+      return selectedRow.allocations;
+    }
     const agrKey = String(selectedRow.purchaseAgreementDeedNo || '').trim();
     const matching =
       agrKey && agrKey !== '-'
@@ -443,7 +488,7 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
       <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs">
           <span className="font-bold text-slate-600 uppercase tracking-wider">
-            Summary ({filteredRows.length} {filteredRows.length === 1 ? 'record' : 'records'})
+            Summary ({groupedRows.length} {groupedRows.length === 1 ? 'record' : 'records'})
           </span>
           <div className="flex flex-wrap items-center gap-4">
             <span className="text-slate-700">
@@ -459,7 +504,7 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
         </div>
         <DataTable
           columns={columns}
-          data={filteredRows}
+          data={groupedRows}
           progressPending={loading}
           pagination
           paginationPerPage={15}

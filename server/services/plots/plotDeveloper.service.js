@@ -19,6 +19,27 @@ const ApiError = require('../../utils/apiError');
 const plotConfigService = require('./plotConfig.service');
 
 class PlotDeveloperService {
+  async _resolveBranchPartnerFromHierarchy(sponsorDoc, session = null) {
+    if (!sponsorDoc) return null;
+    const isBRP = (u) => Boolean(u && (u.isBranchPartner || u.sponsorCode?.startsWith('BRP-') || u.sponsorCode?.startsWith('BR-')));
+    if (isBRP(sponsorDoc)) return sponsorDoc._id;
+    if (sponsorDoc.sponsorId) {
+      const q1 = User.findById(sponsorDoc.sponsorId).select('_id sponsorId isBranchPartner sponsorCode');
+      if (session) q1.session(session);
+      const parentBp = await q1;
+      if (parentBp) {
+        if (isBRP(parentBp)) return parentBp._id;
+        if (parentBp.sponsorId) {
+          const q2 = User.findById(parentBp.sponsorId).select('_id isBranchPartner sponsorCode');
+          if (session) q2.session(session);
+          const grandParent = await q2;
+          if (isBRP(grandParent)) return grandParent._id;
+        }
+      }
+    }
+    return null;
+  }
+
   // ── SPONSOR PERIOD BUSINESS VOLUME CALCULATOR ──────────────────
   async getSponsorPeriodVolume(sponsorId, date = new Date(), isTeam = false, session = null) {
     if (!sponsorId) return 0;
@@ -660,24 +681,10 @@ class PlotDeveloperService {
         if (defB) targetBranchId = defB._id;
       }
 
-      // Resolve Branch Partner through 3-tier hierarchy: BA -> BP -> BRP
-      let targetBranchPartnerId = booking.branchPartnerId;
+      // Resolve Branch Partner through live 3-tier hierarchy first: BA -> BP -> BRP
+      let targetBranchPartnerId = await this._resolveBranchPartnerFromHierarchy(sponsorDoc, session);
       if (!targetBranchPartnerId) {
-        if (sponsorDoc.isBranchPartner || sponsorDoc.sponsorCode?.startsWith('BRP-')) {
-          targetBranchPartnerId = sponsorDoc._id;
-        } else if (sponsorDoc.sponsorId) {
-          const parentBp = await User.findById(sponsorDoc.sponsorId).select('_id sponsorId isBranchPartner sponsorCode').session(session);
-          if (parentBp) {
-            if (parentBp.isBranchPartner || parentBp.sponsorCode?.startsWith('BRP-')) {
-              targetBranchPartnerId = parentBp._id;
-            } else if (parentBp.sponsorId) {
-              const grandParent = await User.findById(parentBp.sponsorId).select('_id isBranchPartner sponsorCode').session(session);
-              if (grandParent && (grandParent.isBranchPartner || grandParent.sponsorCode?.startsWith('BRP-'))) {
-                targetBranchPartnerId = grandParent._id;
-              }
-            }
-          }
-        }
+        targetBranchPartnerId = booking.branchPartnerId || null;
       }
       // Fallback: If still null, check branch's designated branch partners
       if (targetBranchId && !targetBranchPartnerId) {
@@ -685,7 +692,7 @@ class PlotDeveloperService {
         if (bDoc?.branchPartnerId) targetBranchPartnerId = bDoc.branchPartnerId;
         else if (bDoc?.branchPartnerIds?.length > 0) targetBranchPartnerId = bDoc.branchPartnerIds[0];
       }
-      if (targetBranchPartnerId && !booking.branchPartnerId) {
+      if (targetBranchPartnerId && String(booking.branchPartnerId || '') !== String(targetBranchPartnerId)) {
         booking.branchPartnerId = targetBranchPartnerId;
         if (session) await booking.save({ session });
         else await booking.save();
@@ -1363,31 +1370,17 @@ class PlotDeveloperService {
         if (defB) prodBranchId = defB._id;
       }
 
-      // Resolve Branch Partner through 3-tier hierarchy: BA -> BP -> BRP
-      let targetBranchPartnerId = booking.branchPartnerId;
+      // Resolve Branch Partner through live 3-tier hierarchy first: BA -> BP -> BRP
+      let targetBranchPartnerId = await this._resolveBranchPartnerFromHierarchy(sponsorDoc, session);
       if (!targetBranchPartnerId) {
-        if (sponsorDoc.isBranchPartner || sponsorDoc.sponsorCode?.startsWith('BRP-')) {
-          targetBranchPartnerId = sponsorDoc._id;
-        } else if (sponsorDoc.sponsorId) {
-          const parentBp = await User.findById(sponsorDoc.sponsorId).select('_id sponsorId isBranchPartner sponsorCode').session(session);
-          if (parentBp) {
-            if (parentBp.isBranchPartner || parentBp.sponsorCode?.startsWith('BRP-')) {
-              targetBranchPartnerId = parentBp._id;
-            } else if (parentBp.sponsorId) {
-              const grandParent = await User.findById(parentBp.sponsorId).select('_id isBranchPartner sponsorCode').session(session);
-              if (grandParent && (grandParent.isBranchPartner || grandParent.sponsorCode?.startsWith('BRP-'))) {
-                targetBranchPartnerId = grandParent._id;
-              }
-            }
-          }
-        }
+        targetBranchPartnerId = booking.branchPartnerId || null;
       }
       if (prodBranchId && !targetBranchPartnerId) {
         const bDoc = await Branch.findById(prodBranchId).select('branchPartnerId branchPartnerIds').session(session);
         if (bDoc?.branchPartnerId) targetBranchPartnerId = bDoc.branchPartnerId;
         else if (bDoc?.branchPartnerIds?.length > 0) targetBranchPartnerId = bDoc.branchPartnerIds[0];
       }
-      if (targetBranchPartnerId && !booking.branchPartnerId) {
+      if (targetBranchPartnerId && String(booking.branchPartnerId || '') !== String(targetBranchPartnerId)) {
         booking.branchPartnerId = targetBranchPartnerId;
         if (session) await booking.save({ session });
         else await booking.save();
@@ -2941,6 +2934,26 @@ class PlotDeveloperService {
         ? { $or: [{ sponsorId: sponsor._id }, { _id: sponsor.ledgerId }] }
         : { sponsorId: sponsor._id };
       await Ledger.updateMany(ledgerFilter, { $set: ledgerUpdate });
+
+      if (updateData.sponsorId !== undefined || isBranchPartnerRole) {
+        const resolvedBrpId = await this._resolveBranchPartnerFromHierarchy(sponsor);
+        if (resolvedBrpId) {
+          const childDevs = await User.find({ sponsorId: sponsor._id, role: { $in: ['sponsor', 'agent'] } })
+            .select('_id')
+            .lean();
+          const affectedSponsorIds = [sponsor._id, ...childDevs.map((c) => c._id)];
+          await Promise.all([
+            PlotBooking.updateMany(
+              { sponsorId: { $in: affectedSponsorIds } },
+              { $set: { branchPartnerId: resolvedBrpId } }
+            ),
+            PlotProductBooking.updateMany(
+              { sponsorId: { $in: affectedSponsorIds } },
+              { $set: { branchPartnerId: resolvedBrpId } }
+            ),
+          ]);
+        }
+      }
     }
 
     return sponsor;
