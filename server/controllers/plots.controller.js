@@ -886,6 +886,15 @@ const getKisanAgreements = async (req, res, next) => {
   }
 };
 
+const getPurchaseAndSaleAreaReport = async (req, res, next) => {
+  try {
+    const rows = await kisanLandService.getPurchaseAndSaleAreaReport(req.query);
+    ApiResponse.success(res, rows);
+  } catch (error) {
+    next(error);
+  }
+};
+
 const getKisanAgreementById = async (req, res, next) => {
   try {
     const result = await kisanLandService.getAgreementById(req.params.id);
@@ -1573,6 +1582,7 @@ module.exports = {
   // Kisan Land Exports
   createKisanAgreement,
   getKisanAgreements,
+  getPurchaseAndSaleAreaReport,
   getKisanAgreementById,
   updateKisanAgreement,
   deleteKisanAgreement,

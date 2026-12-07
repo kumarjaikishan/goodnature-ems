@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, FileText, ShieldCheck } from 'lucide-react';
+import { Plus, FileText, ShieldCheck, FileSpreadsheet } from 'lucide-react';
 import api from '../../../api/axios';
 import { toast } from '../../../utils/toast';
 import confirmDialog from '../../../utils/confirmDialog';
@@ -9,6 +9,7 @@ import PageLoader from '../../../components/common/PageLoader';
 import KisanSummaryMetrics from './components/KisanSummaryMetrics';
 import KisanAgreementsTable from './components/KisanAgreementsTable';
 import RegistryDeedsTable from './components/RegistryDeedsTable';
+import PurchaseSaleAreaReportTab from './components/PurchaseSaleAreaReportTab';
 // Sellers, Purchasers and Projects have been moved to dedicated pages
 import CreateAgreementModal from './components/CreateAgreementModal';
 import EditAgreementModal from './components/EditAgreementModal';
@@ -43,6 +44,9 @@ const PlotPurchasePage = () => {
     deed: 'deeds',
     registry: 'deeds',
     registry_deeds: 'deeds',
+    'area-report': 'area-report',
+    area_report: 'area-report',
+    report: 'area-report',
   };
   const tabParam = searchParams.get('tab')?.toLowerCase();
   const initialTab = TAB_ALIASES[tabParam] || 'agreements';
@@ -740,6 +744,17 @@ const PlotPurchasePage = () => {
             <ShieldCheck size={16} />
             Registry Deeds
           </button>
+
+          <button
+            onClick={() => handleMainTabChange('area-report')}
+            className={`pb-3 px-3.5 font-bold text-xs md:text-sm flex items-center gap-2 border-b-2 transition cursor-pointer ${mainTab === 'area-report'
+                ? 'border-teal-700 text-teal-800'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+          >
+            <FileSpreadsheet size={16} />
+            Purchase &amp; Sale Area Report
+          </button>
         </div>
 
         {mainTab === 'agreements' && canCreatePurchase && (
@@ -790,6 +805,11 @@ const PlotPurchasePage = () => {
             openEditDeedModal={openEditDeedModal}
             handleDeleteDeed={handleDeleteDeed}
           />
+        )}
+
+        {/* ── TAB 3: PURCHASE AND SALE AREA REPORT ── */}
+        {mainTab === 'area-report' && (
+          <PurchaseSaleAreaReportTab projects={projects} />
         )}
 
         {/* ── MODALS ── */}

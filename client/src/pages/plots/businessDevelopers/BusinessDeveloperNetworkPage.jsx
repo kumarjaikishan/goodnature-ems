@@ -161,17 +161,17 @@ const BusinessDeveloperNetworkPage = () => {
     fetchDeveloperProfile();
   }, [targetId, profile]);
 
-  // 2. Fetch Business Partners (only for Branch Partner)
+  // 2. Fetch Business Partners (only under this Branch Partner)
   const fetchPartners = async () => {
     if (!targetId) return;
     setPartnersLoading(true);
     try {
-      const branchIdParam = developer?.branchId || (developer?.branchIds?.length > 0 ? developer.branchIds.join(',') : '');
       const res = await apiClient({
         url: 'plots/sponsors',
         params: {
           roleType: 'partner',
-          ...(branchIdParam ? { branchId: branchIdParam } : {}),
+          branchPartnerScopeId: targetId,
+          parentSponsorId: targetId,
           limit: 100,
         },
       });
@@ -184,7 +184,7 @@ const BusinessDeveloperNetworkPage = () => {
     }
   };
 
-  // 3. Fetch Business Associates
+  // 3. Fetch Business Associates (strictly under this Branch Partner / Business Partner)
   const fetchAssociates = async () => {
     if (!targetId) return;
     setAssociatesLoading(true);
@@ -192,8 +192,7 @@ const BusinessDeveloperNetworkPage = () => {
       let params = { limit: 100 };
       if (isBranchPartner) {
         params.roleType = 'associate';
-        const branchIdParam = developer?.branchId || (developer?.branchIds?.length > 0 ? developer.branchIds.join(',') : '');
-        if (branchIdParam) params.branchId = branchIdParam;
+        params.branchPartnerScopeId = targetId;
         if (selectedPartnerFilter && selectedPartnerFilter !== 'all') {
           params.parentSponsorId = selectedPartnerFilter;
         }

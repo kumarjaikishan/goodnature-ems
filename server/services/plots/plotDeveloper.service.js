@@ -1483,6 +1483,38 @@ class PlotDeveloperService {
   }
 
   // ── SPONSOR PORTAL DASHBOARD ───────────────────────────────
+  /**
+   * Traverse User.sponsorId hierarchy downward (up to 5 levels) without branch-wide leakage.
+   */
+  async getHierarchySubordinateIds(rootSponsorId) {
+    if (!rootSponsorId) return [];
+    const visited = new Set([String(rootSponsorId)]);
+    const allIds = [];
+    let frontier = [rootSponsorId];
+
+    for (let depth = 0; depth < 5 && frontier.length > 0; depth++) {
+      const children = await User.find({
+        sponsorId: { $in: frontier },
+        role: { $in: ['sponsor', 'agent'] },
+      })
+        .select('_id')
+        .lean();
+
+      const nextFrontier = [];
+      for (const ch of children) {
+        const idStr = String(ch._id);
+        if (!visited.has(idStr)) {
+          visited.add(idStr);
+          allIds.push(ch._id);
+          nextFrontier.push(ch._id);
+        }
+      }
+      frontier = nextFrontier;
+    }
+
+    return allIds;
+  }
+
   async getSponsorDashboardStats(sponsorId) {
     const sponsor = await User.findById(sponsorId)
       .populate('sponsorId', 'name sponsorCode customerId email mobile')
@@ -1523,20 +1555,34 @@ class PlotDeveloperService {
     ].map(id => id.toString());
     const uniqueBranchIds = Array.from(new Set(relevantBranchIds));
 
-    // Auto-sync active bookings for this sponsor (and branch bookings if Branch Partner)
+    // 1. Fetch Subordinates / Team Network strictly by sponsor hierarchy (no cross-BRP branch leakage)
+    const hierarchySubIds = await this.getHierarchySubordinateIds(sponsor._id);
+    const subordinates = hierarchySubIds.length > 0
+      ? await User.find({ _id: { $in: hierarchySubIds } })
+          .select('_id name sponsorCode customerId mobile email createdAt profileImage isBlocked sponsorId')
+          .lean()
+      : [];
+
+    const subordinateIds = subordinates.map(s => s._id);
+
+    // Auto-sync active bookings strictly for this sponsor's own hierarchy
     const activeBookingFilter = isBranchPartner
       ? {
           status: { $in: ['ACTIVE', 'COMPLETED'] },
           $or: [
-            ...(uniqueBranchIds.length > 0 ? [{ branchId: { $in: uniqueBranchIds } }] : []),
             { branchPartnerId: sponsor._id },
             { sponsorId: sponsor._id },
-            { parentSponsorId: sponsor._id }
+            { parentSponsorId: sponsor._id },
+            ...(subordinateIds.length > 0 ? [{ sponsorId: { $in: subordinateIds } }] : [])
           ]
         }
       : {
           status: { $in: ['ACTIVE', 'COMPLETED'] },
-          $or: [{ sponsorId: sponsor._id }, { parentSponsorId: sponsor._id }]
+          $or: [
+            { sponsorId: sponsor._id },
+            { parentSponsorId: sponsor._id },
+            ...(subordinateIds.length > 0 ? [{ sponsorId: { $in: subordinateIds } }] : [])
+          ]
         };
 
     const activeBookings = await PlotBooking.find(activeBookingFilter).select('_id').lean();
@@ -1549,14 +1595,17 @@ class PlotDeveloperService {
       ? {
           status: { $in: ['ACTIVE', 'COMPLETED'] },
           $or: [
-            ...(uniqueBranchIds.length > 0 ? [{ branchId: { $in: uniqueBranchIds } }] : []),
             { branchPartnerId: sponsor._id },
-            { sponsorId: sponsor._id }
+            { sponsorId: sponsor._id },
+            ...(subordinateIds.length > 0 ? [{ sponsorId: { $in: subordinateIds } }] : [])
           ]
         }
       : {
           status: { $in: ['ACTIVE', 'COMPLETED'] },
-          sponsorId: sponsor._id,
+          $or: [
+            { sponsorId: sponsor._id },
+            ...(subordinateIds.length > 0 ? [{ sponsorId: { $in: subordinateIds } }] : [])
+          ]
         };
 
     const activeProductBookings = await PlotProductBooking.find(activeProductBookingFilter).select('_id').lean();
@@ -1565,38 +1614,21 @@ class PlotDeveloperService {
       await this.syncProductBookingSponsorCommissions(pb._id);
     }
 
-    // 1. Fetch Subordinates / Team Network
-    let subordinates = [];
-    if (isBranchPartner) {
-      subordinates = await User.find({
-        role: { $in: ['sponsor', 'agent'] },
-        _id: { $ne: sponsor._id },
-        ...(uniqueBranchIds.length > 0 ? { branchIds: { $in: uniqueBranchIds } } : {})
-      }).select('_id name sponsorCode customerId mobile email createdAt profileImage isBlocked sponsorId').lean();
-    } else {
-      subordinates = await User.find({
-        role: 'sponsor',
-        sponsorId: sponsor._id
-      }).select('_id name sponsorCode customerId mobile email createdAt profileImage isBlocked').lean();
-    }
-
-    const subordinateIds = subordinates.map(s => s._id);
-
-    // 2. Fetch Direct Bookings and Team Bookings
+    // 2. Fetch Direct Bookings and Team Bookings strictly within this sponsor's hierarchy
     const bookingQuery = isBranchPartner
       ? {
           $or: [
-            ...(uniqueBranchIds.length > 0 ? [{ branchId: { $in: uniqueBranchIds } }] : []),
             { branchPartnerId: sponsor._id },
             { sponsorId: sponsor._id },
-            { sponsorId: { $in: subordinateIds } }
+            { parentSponsorId: sponsor._id },
+            ...(subordinateIds.length > 0 ? [{ sponsorId: { $in: subordinateIds } }] : [])
           ]
         }
       : {
           $or: [
             { sponsorId: sponsor._id },
             { parentSponsorId: sponsor._id },
-            { sponsorId: { $in: subordinateIds } }
+            ...(subordinateIds.length > 0 ? [{ sponsorId: { $in: subordinateIds } }] : [])
           ]
         };
 
@@ -2436,9 +2468,20 @@ class PlotDeveloperService {
   }
 
   async getSponsors(query = {}) {
-    const { search, branchId, roleType, parentSponsorId, page = 1, limit = 50 } = query;
+    const { search, branchId, roleType, parentSponsorId, branchPartnerScopeId, page = 1, limit = 50 } = query;
     const filter = { role: { $in: ['sponsor', 'agent'] } };
-    if (branchId && branchId !== 'all') {
+
+    if (branchPartnerScopeId) {
+      const subIds = await this.getHierarchySubordinateIds(branchPartnerScopeId);
+      if (parentSponsorId && parentSponsorId !== 'all') {
+        const allowed = new Set([String(branchPartnerScopeId), ...subIds.map((id) => String(id))]);
+        filter.sponsorId = allowed.has(String(parentSponsorId)) ? parentSponsorId : null;
+      } else {
+        filter._id = { $in: subIds };
+      }
+    }
+
+    if (branchId && branchId !== 'all' && !branchPartnerScopeId) {
       const bIds = Array.isArray(branchId) ? branchId : branchId.split(',').filter(Boolean);
       const branchQuery = bIds.length > 1 ? { $in: bIds } : bIds[0];
 
@@ -2458,7 +2501,7 @@ class PlotDeveloperService {
         filter.branchIds = branchQuery;
       }
     }
-    if (parentSponsorId) {
+    if (parentSponsorId && !branchPartnerScopeId) {
       filter.sponsorId = parentSponsorId;
     } else if (roleType === 'branch_partner') {
       const branchesWithPartners = await Branch.find({
@@ -3005,21 +3048,15 @@ class PlotDeveloperService {
         const isBranchPartner = isBRP || bpBranches.length > 0;
 
         if (isBranchPartner) {
-          // Branch Partner: can see customers across all partners and associates under their branch
-          const branchIds = bpBranches.map(b => b._id);
-          const allBranchSponsors = await User.find({
-            role: { $in: ['sponsor', 'agent'] },
-            $or: [
-              { branchIds: { $in: branchIds } },
-              { _id: sponsorUser._id }
-            ]
-          }).select('_id').lean();
-          const allSponsorIds = allBranchSponsors.map(s => s._id);
+          // Branch Partner: strictly see customers within their own hierarchy tree (BPs & BAs under this BRP)
+          const subIds = await this.getHierarchySubordinateIds(sponsorUser._id);
+          const allowedSponsorIds = [sponsorUser._id, ...subIds];
 
           if (associateId && associateId !== 'all') {
-            filter.sponsorId = associateId;
+            const isAllowed = allowedSponsorIds.some((id) => String(id) === String(associateId));
+            filter.sponsorId = isAllowed ? associateId : null;
           } else {
-            filter.sponsorId = { $in: [sponsorUser._id, ...allSponsorIds] };
+            filter.sponsorId = { $in: allowedSponsorIds };
           }
         } else if (!sponsorUser.sponsorId) {
           // Business Partner: can see customers under all their Business Associates

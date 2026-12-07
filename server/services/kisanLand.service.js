@@ -2173,12 +2173,67 @@ class KisanLandService {
     const totalDebit = entries.reduce((sum, e) => sum + (Number(e.debit) || 0), 0);
     const netBalance = Math.round((totalCredit - totalDebit) * 100) / 100;
 
-    const agreements = await KisanLandAgreement.find({ brokerId: broker._id })
+    const rawAgreements = await KisanLandAgreement.find({ brokerId: broker._id })
       .select(
-        'agreementNumber agreementDate projectName mauja araziDismil totalAgreementAmount status brokerCommissionStages'
+        'agreementNumber agreementDate agreementEndDate projectName mauja thanaNumber khataNumber khesraNumber landParcels araziDismil totalAgreementAmount status brokerCommissionStages registryDeeds'
       )
       .sort({ agreementDate: -1, createdAt: -1 })
       .lean();
+
+    const agreementIds = rawAgreements.map((a) => a._id);
+    const kisanLedgers = agreementIds.length > 0
+      ? await KisanLedger.find({ agreementId: { $in: agreementIds }, type: 'DEBIT' })
+          .select('agreementId amount')
+          .lean()
+      : [];
+
+    const paidByAgr = new Map();
+    for (const kl of kisanLedgers) {
+      const k = String(kl.agreementId);
+      paidByAgr.set(k, (paidByAgr.get(k) || 0) + (Number(kl.amount) || 0));
+    }
+
+    const agrNumberById = new Map();
+    const agreements = rawAgreements.map((agr) => {
+      agrNumberById.set(String(agr._id), agr.agreementNumber || '-');
+      const parcels = Array.isArray(agr.landParcels) ? agr.landParcels : [];
+      const uniqueVals = (arr) => [...new Set(arr.map((v) => String(v || '').trim()).filter(Boolean))];
+
+      const maujas = uniqueVals([agr.mauja, ...parcels.map((p) => p.mauja)]);
+      const thanas = uniqueVals([agr.thanaNumber, ...parcels.map((p) => p.thanaNumber)]);
+      const khatas = uniqueVals([agr.khataNumber, ...parcels.map((p) => p.khataNumber)]);
+      const khesras = uniqueVals([agr.khesraNumber, ...parcels.map((p) => p.khesraNumber)]);
+
+      const totalAgreementAmount = Number(agr.totalAgreementAmount || 0);
+      const totalPaid = Math.round((paidByAgr.get(String(agr._id)) || 0) * 100) / 100;
+      const balanceDue = Math.max(0, Math.round((totalAgreementAmount - totalPaid) * 100) / 100);
+
+      const maujaDisplay =
+        maujas.length > 0
+          ? `${maujas.join(', ')}${thanas.length > 0 ? ` (${thanas.join(', ')})` : ''}`
+          : thanas.join(', ') || '-';
+
+      return {
+        ...agr,
+        maujaDisplay,
+        khataDisplay: khatas.join(', ') || '-',
+        khesraDisplay: khesras.join(', ') || '-',
+        totalPaid,
+        balanceDue,
+      };
+    });
+
+    const enrichedEntries = entries.map((e) => {
+      let agreementNumber = e.referenceId ? agrNumberById.get(String(e.referenceId)) || '' : '';
+      if (!agreementNumber && e.particular) {
+        const m = String(e.particular).match(/Agreement\s*#([^\s|]+)/i);
+        if (m) agreementNumber = m[1];
+      }
+      return {
+        ...e,
+        agreementNumber: agreementNumber || '-',
+      };
+    });
 
     return {
       broker: {
@@ -2201,7 +2256,7 @@ class KisanLandService {
         agreementsCount: agreements.length,
       },
       agreements,
-      entries,
+      entries: enrichedEntries,
     };
   }
 
@@ -2468,6 +2523,217 @@ class KisanLandService {
     ).lean();
 
     return doc.stages;
+  }
+
+  /**
+   * Purchase and Sale Area Report (Agreement/Deed vs PlotBooking landSourcing allocations)
+   */
+  async getPurchaseAndSaleAreaReport(query = {}) {
+    const agrFilter = {};
+    if (query.projectId && query.projectId !== 'ALL') {
+      agrFilter.projectId = query.projectId;
+    }
+
+    const [agreements, bookings] = await Promise.all([
+      KisanLandAgreement.find(agrFilter).sort({ createdAt: 1 }).lean(),
+      PlotBooking.find({
+        status: { $nin: ['REJECTED', 'CANCELLED'] },
+        'landSourcing.0': { $exists: true },
+      })
+        .populate('customerId', 'name customerId')
+        .select('bookingNumber agreementNumber bookingDate customerId landSourcing status')
+        .sort({ bookingDate: 1, createdAt: 1 })
+        .lean(),
+    ]);
+
+    // Flatten booking landSourcing allocations indexed by agreementId
+    const allocsByAgr = new Map();
+    for (const b of bookings) {
+      const custName = b.customerId?.name || '-';
+      const saleDeedNo = b.agreementNumber || b.bookingNumber || '-';
+      for (const src of b.landSourcing || []) {
+        const agrId = String(src.agreementId || '');
+        if (!agrId) continue;
+        if (!allocsByAgr.has(agrId)) allocsByAgr.set(agrId, []);
+        const saleArea = Number(
+          src.allocatedDismil || (src.allocatedSqFt ? Number(src.allocatedSqFt) / 435.6 : 0)
+        );
+        allocsByAgr.get(agrId).push({
+          _used: false,
+          deedId: src.deedId ? String(src.deedId) : null,
+          mauja: String(src.mauja || '').trim(),
+          khataNumber: String(src.khataNumber || '').trim(),
+          khesraNumber: String(src.khesraNumber || '').trim(),
+          customerName: custName,
+          saleDeedNo,
+          saleArea: Math.round(saleArea * 100) / 100,
+        });
+      }
+    }
+
+    const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+    const rows = [];
+
+    for (const agr of agreements) {
+      const agrIdStr = String(agr._id);
+      const agrAllocs = allocsByAgr.get(agrIdStr) || [];
+      const activeDeeds = (agr.registryDeeds || []).filter((d) => d.status !== 'CANCELLED');
+
+      const purchaseUnits = [];
+
+      if (activeDeeds.length > 0) {
+        for (const deed of activeDeeds) {
+          const deedParcels = Array.isArray(deed.parcels) && deed.parcels.length > 0
+            ? deed.parcels
+            : (Array.isArray(agr.landParcels) && agr.landParcels.length > 0 ? agr.landParcels : [null]);
+
+          if (deedParcels.length === 1) {
+            const p = deedParcels[0];
+            const area = round2(
+              deed.registeredDismil ||
+                (deed.registeredSqFt ? Number(deed.registeredSqFt) / 435.6 : 0) ||
+                p?.registeredDismil ||
+                p?.araziDismil ||
+                agr.araziDismil ||
+                0
+            );
+            purchaseUnits.push({
+              deedId: String(deed._id),
+              projectName: agr.projectName || '-',
+              thanaNo: p?.thanaNumber || agr.thanaNumber || '-',
+              maujaName: p?.mauja || agr.mauja || '-',
+              khataNo: p?.khataNumber || agr.khataNumber || '-',
+              khasraNo: p?.khesraNumber || agr.khesraNumber || '-',
+              purchaseAgreementDeedNo: deed.deedNumber || agr.agreementNumber || '-',
+              purchaseArea: area,
+            });
+          } else {
+            for (const p of deedParcels) {
+              const area = round2(
+                p?.registeredDismil ||
+                  (p?.registeredSqFt ? Number(p.registeredSqFt) / 435.6 : 0) ||
+                  p?.araziDismil ||
+                  0
+              );
+              purchaseUnits.push({
+                deedId: String(deed._id),
+                projectName: agr.projectName || '-',
+                thanaNo: p?.thanaNumber || agr.thanaNumber || '-',
+                maujaName: p?.mauja || agr.mauja || '-',
+                khataNo: p?.khataNumber || agr.khataNumber || '-',
+                khasraNo: p?.khesraNumber || agr.khesraNumber || '-',
+                purchaseAgreementDeedNo: deed.deedNumber || agr.agreementNumber || '-',
+                purchaseArea: area,
+              });
+            }
+          }
+        }
+      } else {
+        const parcels = Array.isArray(agr.landParcels) && agr.landParcels.length > 0 ? agr.landParcels : [null];
+        for (const p of parcels) {
+          const area = round2(
+            p?.araziDismil ||
+              (p?.totalSqFt ? Number(p.totalSqFt) / 435.6 : 0) ||
+              agr.araziDismil ||
+              (agr.totalSqFt ? Number(agr.totalSqFt) / 435.6 : 0) ||
+              0
+          );
+          purchaseUnits.push({
+            deedId: null,
+            projectName: agr.projectName || '-',
+            thanaNo: p?.thanaNumber || agr.thanaNumber || '-',
+            maujaName: p?.mauja || agr.mauja || '-',
+            khataNo: p?.khataNumber || agr.khataNumber || '-',
+            khasraNo: p?.khesraNumber || agr.khesraNumber || '-',
+            purchaseAgreementDeedNo: agr.agreementNumber || '-',
+            purchaseArea: area,
+          });
+        }
+      }
+
+      // Match allocations to each purchase unit
+      for (let idx = 0; idx < purchaseUnits.length; idx++) {
+        const unit = purchaseUnits[idx];
+        const isLastUnit = idx === purchaseUnits.length - 1;
+
+        const matchedAllocs = agrAllocs.filter((a) => {
+          if (a._used) return false;
+          if (unit.deedId && a.deedId) {
+            return a.deedId === unit.deedId;
+          }
+          if (a.khataNumber && a.khesraNumber && unit.khataNo !== '-' && unit.khasraNo !== '-') {
+            return (
+              a.khataNumber.toLowerCase() === String(unit.khataNo).trim().toLowerCase() &&
+              a.khesraNumber.toLowerCase() === String(unit.khasraNo).trim().toLowerCase()
+            );
+          }
+          return isLastUnit;
+        });
+
+        // If any remaining unused allocations on this agreement at the last unit, attach them too
+        if (isLastUnit) {
+          for (const a of agrAllocs) {
+            if (!a._used && !matchedAllocs.includes(a)) {
+              matchedAllocs.push(a);
+            }
+          }
+        }
+
+        if (matchedAllocs.length === 0) {
+          rows.push({
+            projectName: unit.projectName,
+            thanaNo: unit.thanaNo,
+            maujaName: unit.maujaName,
+            khataNo: unit.khataNo,
+            khasraNo: unit.khasraNo,
+            purchaseAgreementDeedNo: unit.purchaseAgreementDeedNo,
+            purchaseArea: unit.purchaseArea,
+            customerName: '-',
+            saleDeedNo: '-',
+            saleArea: 0,
+            balanceArea: unit.purchaseArea,
+          });
+        } else {
+          let runningBalance = unit.purchaseArea;
+          for (const a of matchedAllocs) {
+            a._used = true;
+            runningBalance = round2(Math.max(0, runningBalance - a.saleArea));
+            rows.push({
+              projectName: unit.projectName,
+              thanaNo: unit.thanaNo,
+              maujaName: unit.maujaName,
+              khataNo: unit.khataNo,
+              khasraNo: unit.khasraNo,
+              purchaseAgreementDeedNo: unit.purchaseAgreementDeedNo,
+              purchaseArea: unit.purchaseArea,
+              customerName: a.customerName,
+              saleDeedNo: a.saleDeedNo,
+              saleArea: a.saleArea,
+              balanceArea: runningBalance,
+            });
+          }
+        }
+      }
+    }
+
+    // Optional search filter
+    const search = String(query.search || '').trim().toLowerCase();
+    const filteredRows = search
+      ? rows.filter((r) =>
+          [
+            r.projectName,
+            r.thanaNo,
+            r.maujaName,
+            r.khataNo,
+            r.khasraNo,
+            r.purchaseAgreementDeedNo,
+            r.customerName,
+            r.saleDeedNo,
+          ].some((v) => String(v || '').toLowerCase().includes(search))
+        )
+      : rows;
+
+    return filteredRows.map((r, i) => ({ sn: i + 1, ...r }));
   }
 }
 

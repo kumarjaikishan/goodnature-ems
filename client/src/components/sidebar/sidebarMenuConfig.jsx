@@ -20,6 +20,10 @@ import {
   Award,
   Calculator,
   Grid3X3,
+  ClipboardCheck,
+  MapPin,
+  ShieldCheck,
+  Layers,
 } from 'lucide-react';
 
 export const OPERATIONAL_ROLES = [
@@ -198,6 +202,12 @@ export const getSidebarMenuConfig = ({ role, company, user }) => {
         },
         { menu: 'Price Calculator', link: '/dashboard/price-calculator', icon: <Calculator size={20} />, roles: ['sponsor'] },
         { menu: 'Business Report', link: '/dashboard/my-business', icon: <TrendingUp size={20} />, roles: ['sponsor'] },
+        { menu: 'All Plot Report', link: '/dashboard/broker-plots', icon: <FileText size={20} />, roles: ['broker'] },
+        // { menu: 'My Plot Agreement', link: '/dashboard/broker-agreements', icon: <ClipboardCheck size={20} />, roles: ['broker'] },
+        // { menu: 'My Plot Position', link: '/dashboard/broker-position', icon: <MapPin size={20} />, roles: ['broker'] },
+        // { menu: 'My Plot Registry', link: '/dashboard/broker-registry', icon: <ShieldCheck size={20} />, roles: ['broker'] },
+        // { menu: 'My Plot Mutation', link: '/dashboard/broker-mutation', icon: <Layers size={20} />, roles: ['broker'] },
+        { menu: 'Commission Ledger', link: '/dashboard/broker-ledger', icon: <BookOpen size={20} />, roles: ['broker'] },
       ],
     },
     {

@@ -31,7 +31,7 @@ const BusinessDeveloperBookingsPage = () => {
     setLoading(true);
     try {
       const res = await apiClient({
-        url: `plots/bookings/list?sponsorId=${loggedInId}&limit=100`,
+        url: `plots/bookings/list?sponsorId=${loggedInId}&limit=5000`,
         method: 'GET'
       });
       setBookings(res.data?.bookings || res.data || []);
@@ -46,7 +46,7 @@ const BusinessDeveloperBookingsPage = () => {
     try {
       const res = await apiClient({
         url: 'plots/sponsors',
-        params: { parentSponsorId: loggedInId, limit: 100 }
+        params: { branchPartnerScopeId: loggedInId, limit: 100 }
       });
       setAssociates(res.data || res.sponsors || []);
     } catch (err) {

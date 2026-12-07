@@ -232,6 +232,7 @@ router.delete('/closings/:id', checkPermission('plot_incentive', 4), ctrl.delete
 router.post('/kisan-agreements/upload-document', upload.single('file'), ctrl.uploadLandDocument);
 router.post('/kisan-agreements', checkPermission(['plot_purchase', 'plot_inventory'], 2), ctrl.createKisanAgreement);
 router.get('/kisan-agreements', checkPermission(['plot_purchase', 'plot_inventory'], 1), ctrl.getKisanAgreements);
+router.get('/kisan-agreements/purchase-sale-report', checkPermission(['plot_purchase', 'plot_inventory'], 1), ctrl.getPurchaseAndSaleAreaReport);
 router.get('/kisan-agreements/sources', checkPermission(['plot_purchase', 'plot_inventory', 'investment_booking', 'plot_booking'], 1), ctrl.getAvailableLandStockSources);
 router.get('/kisan-agreements/:id', checkPermission(['plot_purchase', 'plot_inventory'], 1), ctrl.getKisanAgreementById);
 router.put('/kisan-agreements/:id', checkPermission(['plot_purchase', 'plot_inventory'], 3), ctrl.updateKisanAgreement);

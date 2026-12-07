@@ -1558,45 +1558,43 @@ class PlotBookingService {
     if (filters.sponsorId) {
       const sponsorUser = await User.findById(filters.sponsorId).select('_id sponsorCode branchIds isBranchPartner').lean();
       const isExplicitBRP = Boolean(sponsorUser?.isBranchPartner) || Boolean(sponsorUser?.sponsorCode && (sponsorUser.sponsorCode.startsWith('BRP-') || sponsorUser.sponsorCode.startsWith('BR-')));
-      let bpBranches = await Branch.find({
-        $or: [
-          { branchPartnerId: filters.sponsorId },
-          { branchPartnerIds: filters.sponsorId }
-        ]
-      }).select('_id').lean();
 
-      if (bpBranches.length === 0 && isExplicitBRP && sponsorUser?.branchIds?.length > 0) {
-        bpBranches = await Branch.find({ _id: { $in: sponsorUser.branchIds } }).select('_id').lean();
+      // Traverse User.sponsorId hierarchy downward (up to 5 levels) without cross-BRP branch leakage
+      const visited = new Set([String(filters.sponsorId)]);
+      const subSponsorIds = [];
+      let frontier = [filters.sponsorId];
+      for (let depth = 0; depth < 5 && frontier.length > 0; depth++) {
+        const children = await User.find({
+          sponsorId: { $in: frontier },
+          role: { $in: ['sponsor', 'agent'] },
+        })
+          .select('_id')
+          .lean();
+        const nextFrontier = [];
+        for (const ch of children) {
+          const idStr = String(ch._id);
+          if (!visited.has(idStr)) {
+            visited.add(idStr);
+            subSponsorIds.push(ch._id);
+            nextFrontier.push(ch._id);
+          }
+        }
+        frontier = nextFrontier;
       }
 
-      const branchPartnerActive = isExplicitBRP || bpBranches.length > 0;
-      const bpBranchIds = bpBranches.map(b => b._id);
-
-      const subSponsors = await User.find(
-        branchPartnerActive && bpBranchIds.length > 0
-          ? {
-              $or: [
-                { sponsorId: filters.sponsorId },
-                { branchIds: { $in: bpBranchIds } }
-              ],
-              _id: { $ne: filters.sponsorId }
-            }
-          : { sponsorId: filters.sponsorId }
-      ).select('_id').lean();
-      const subSponsorIds = subSponsors.map(s => s._id);
-
       if (filters.associateId && filters.associateId !== 'all') {
-        query.sponsorId = filters.associateId;
-      } else if (branchPartnerActive) {
+        query.sponsorId = visited.has(String(filters.associateId)) ? filters.associateId : null;
+      } else if (isExplicitBRP) {
         query.$or = [
           { branchPartnerId: filters.sponsorId },
-          ...(bpBranchIds.length > 0 ? [{ branchId: { $in: bpBranchIds } }] : []),
           { sponsorId: filters.sponsorId },
+          { parentSponsorId: filters.sponsorId },
           ...(subSponsorIds.length > 0 ? [{ sponsorId: { $in: subSponsorIds } }] : [])
         ];
       } else {
         query.$or = [
           { sponsorId: filters.sponsorId },
+          { parentSponsorId: filters.sponsorId },
           ...(subSponsorIds.length > 0 ? [{ sponsorId: { $in: subSponsorIds } }] : [])
         ];
       }
