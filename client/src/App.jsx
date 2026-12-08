@@ -11,6 +11,7 @@ import { swal } from './utils/confirmDialog';
 import { isTokenValid, clearAuthSession, getRoleFromToken, MANAGEMENT_ROLES } from './utils/auth';
 import ErrorBoundary from './components/ErrorBoundary';
 import PageLoader from './components/common/PageLoader';
+import StartupSplashLoader from './components/common/StartupSplashLoader';
 
 // 🔹 Public Lazy Routes
 const Login = lazy(() => import('./pages/Login'));
@@ -24,6 +25,9 @@ const SponsorRoutes = lazy(() => import('./routes/SponsorRoutes'));
 const BrokerRoutes = lazy(() => import('./routes/BrokerRoutes'));
 const EmployeeRoutes = lazy(() => import('./routes/EmployeeRoutes'));
 const DeveloperRoutes = lazy(() => import('./routes/DeveloperRoutes'));
+
+// Toggle between the animated StartupSplashLoader (true) and the previous PageLoader-only behavior (false)
+const ENABLE_STARTUP_SPLASH = true;
 
 function App() {
   const dispatch = useDispatch();
@@ -198,6 +202,7 @@ function App() {
 
   return (
     <>
+      {ENABLE_STARTUP_SPLASH && <StartupSplashLoader />}
       <Toaster
         position="top-right"
         richColors

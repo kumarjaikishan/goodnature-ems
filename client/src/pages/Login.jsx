@@ -78,6 +78,7 @@ const Login = () => {
                             <div className="flex items-center justify-center gap-2.5 sm:gap-3.5">
                                 <div className="w-13 h-13 sm:w-16 sm:h-16 shrink-0 flex items-center justify-center">
                                     <img
+                                        data-brand-logo="true"
                                         src="/logo.webp"
                                         alt="Company Logo"
                                         className="w-full h-full object-contain mix-blend-multiply"

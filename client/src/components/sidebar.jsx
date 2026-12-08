@@ -236,6 +236,7 @@ const Sidebar = () => {
         <span className="shrink-0">
           <div className="w-9 h-9 md:h-10 md:w-10 flex items-center justify-center bg-transparent">
             <img
+              data-brand-logo="true"
               className="w-full h-full object-contain bg-transparent mix-blend-multiply"
               src="/logo.webp"
               alt="Company Logo"
