@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const app = express();
 const router = express.Router();
 const users = require('../controllers/user');
@@ -220,14 +221,19 @@ router.route("/entries/:id").get(authmiddlewre, async (req, res, next) => {
         return next();
       }
       if (targetLedger?.branchId) {
-        const userBranchIds = (req.user.branchIds || []).map(b => b.toString());
+        let userBranchIds = (req.user.branchIds || []).map(b => b.toString());
+        if (userBranchIds.length === 0) {
+          const User = mongoose.model('User');
+          const uDoc = await User.findById(loggedInUserId).select('branchIds').lean();
+          userBranchIds = (uDoc?.branchIds || []).map(b => b.toString());
+        }
         if (userBranchIds.includes(targetLedger.branchId.toString())) {
           return next();
         }
         const Branch = mongoose.model('Branch');
         const isBp = await Branch.exists({
           _id: targetLedger.branchId,
-          $or: [{ branchPartnerId: req.user._id }, { branchPartnerIds: req.user._id }]
+          $or: [{ branchPartnerId: loggedInUserId }, { branchPartnerIds: loggedInUserId }]
         });
         if (isBp) return next();
       }

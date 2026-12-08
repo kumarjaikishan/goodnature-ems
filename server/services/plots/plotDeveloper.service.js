@@ -2190,6 +2190,23 @@ class PlotDeveloperService {
       }).lean();
     }
 
+    let personalLedger = await Ledger.findOne({
+      sponsorId: sponsor._id,
+      ledgerType: 'sponsor'
+    }).lean();
+    if (!personalLedger) {
+      const createdLedger = await new Ledger({
+        name: sponsor.name || (isBranchPartner ? 'Branch Partner' : 'Sponsor'),
+        sponsorId: sponsor._id,
+        empId: sponsor.sponsorCode || sponsor.customerId || '',
+        profileImage: sponsor.profileImage,
+        ledgerType: 'sponsor',
+        isVoucherLedger: true,
+        advance: 0
+      }).save();
+      personalLedger = createdLedger.toObject();
+    }
+
     const activeBookings = await PlotBooking.find(
       isBranchPartner && bpBranchIds.length > 0
         ? {
@@ -2441,10 +2458,12 @@ class PlotDeveloperService {
       sponsor: {
         ...sponsor,
         isBranchPartner,
+        ledgerId: personalLedger?._id || null,
         branchLedgerId: branchLedger?._id || null,
         branchName: bpBranches[0]?.name || '',
         branchCode: bpBranches[0]?.branchCode || '',
       },
+      ledgerId: personalLedger?._id || null,
       branchLedgerId: branchLedger?._id || null,
       isBranchPartner,
       summary: {

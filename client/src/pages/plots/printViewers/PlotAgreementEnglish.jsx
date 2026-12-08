@@ -62,19 +62,31 @@ const PlotAgreementEnglish = ({
 
   const plotArea = getBookingPlotArea(booking) || plot.plotSize || plot.area || plot.areaSqFt || booking.plotAreaSqFt || 1200;
 
-  const getFormattedDimension = (dim) => {
-    if (!dim) return `${plotArea} SQFT`;
+  const multiPlots = Array.isArray(booking.plotIds)
+    ? booking.plotIds.filter((p) => p && typeof p === 'object')
+    : [];
+
+  const formatSinglePlotDimension = (dim, areaSqFt) => {
+    if (!dim) return areaSqFt ? `${areaSqFt} SQFT` : '';
     if (typeof dim === 'string') return dim;
     if (typeof dim === 'object') {
       const { north, south, east, west } = dim;
       if (north || south || east || west) {
-        return `North: ${north || 0} ft, South: ${south || 0} ft, East: ${east || 0} ft, West: ${west || 0} ft (${plotArea} SQFT)`;
+        const areaSuffix = areaSqFt ? ` (${areaSqFt} SQFT)` : '';
+        return `North: ${north || 0} ft, South: ${south || 0} ft, East: ${east || 0} ft, West: ${west || 0} ft${areaSuffix}`;
       }
     }
-    return `${plotArea} SQFT`;
+    return areaSqFt ? `${areaSqFt} SQFT` : '';
   };
 
-  const plotDimension = getFormattedDimension(booking.plotDimension || plot.dimension || plot.dimensions);
+  const plotDimension = multiPlots.length > 1
+    ? `${multiPlots.map((mp, idx) => {
+        const mpArea = Number(mp.plotSize || mp.area || mp.areaSqFt || 0);
+        const mpLabel = mp.plotNumber || `${idx + 1}`;
+        const mpDimText = formatSinglePlotDimension(mp.dimensions, mpArea) || (mpArea ? `${mpArea} SQFT` : '-');
+        return `Plot ${mpLabel}: ${mpDimText}`;
+      }).join('; ')} (Total: ${plotArea} SQFT)`
+    : (formatSinglePlotDimension(booking.plotDimension || plot.dimension || plot.dimensions, plotArea) || `${plotArea} SQFT`);
   const applicationNo = booking.applicationNo || booking.bookingNumber || 'N/A';
 
   const agreementNo = booking.agreementNumber || booking.bookingNumber || 'N/A';
@@ -711,12 +723,34 @@ const PlotAgreementEnglish = ({
                   <td className="p-2 font-bold text-slate-900">{agreementEndDateStr}</td>
                 </tr>
                 <tr className="border-b border-slate-300">
-                  <td className="p-2 font-bold bg-slate-100/70 border-r border-slate-300">PLOT DIMENSIONS / पैमाइश:</td>
+                  <td className="p-2 font-bold bg-slate-100/70 border-r border-slate-300 align-top">PLOT DIMENSIONS / पैमाइश:</td>
                   <td className="p-2 border-r border-slate-300 text-[0.80rem]" colSpan={3}>
-                    <strong>North (पूरब-पश्चिम जानिब उत्तर):</strong> {plot.dimensions?.north || '-'} ft &nbsp;|&nbsp;
-                    <strong>South (पूरब-पश्चिम जानिब दक्षिण):</strong> {plot.dimensions?.south || '-'} ft &nbsp;|&nbsp;
-                    <strong>East (उत्तर-दक्षिण जानिब पूरब):</strong> {plot.dimensions?.east || '-'} ft &nbsp;|&nbsp;
-                    <strong>West (उत्तर-दक्षिण जानिब पश्चिम):</strong> {plot.dimensions?.west || '-'}
+                    {multiPlots.length > 1 ? (
+                      <div className="space-y-1.5">
+                        {multiPlots.map((mp, idx) => {
+                          const dims = mp.dimensions || {};
+                          const mpArea = Number(mp.plotSize || mp.area || mp.areaSqFt || 0);
+                          return (
+                            <div key={mp._id || idx} className="border-b border-slate-200 pb-1 last:border-b-0 last:pb-0">
+                              <span className="font-bold uppercase mr-2">
+                                Plot {mp.plotNumber || idx + 1}{mpArea ? ` (${mpArea} SQFT)` : ''}:
+                              </span>
+                              <strong>North (पूरब-पश्चिम जानिब उत्तर):</strong> {dims.north || '-'} ft &nbsp;|&nbsp;
+                              <strong>South (पूरब-पश्चिम जानिब दक्षिण):</strong> {dims.south || '-'} ft &nbsp;|&nbsp;
+                              <strong>East (उत्तर-दक्षिण जानिब पूरब):</strong> {dims.east || '-'} ft &nbsp;|&nbsp;
+                              <strong>West (उत्तर-दक्षिण जानिब पश्चिम):</strong> {dims.west || '-'} ft
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <>
+                        <strong>North (पूरब-पश्चिम जानिब उत्तर):</strong> {plot.dimensions?.north || '-'} ft &nbsp;|&nbsp;
+                        <strong>South (पूरब-पश्चिम जानिब दक्षिण):</strong> {plot.dimensions?.south || '-'} ft &nbsp;|&nbsp;
+                        <strong>East (उत्तर-दक्षिण जानिब पूरब):</strong> {plot.dimensions?.east || '-'} ft &nbsp;|&nbsp;
+                        <strong>West (उत्तर-दक्षिण जानिब पश्चिम):</strong> {plot.dimensions?.west || '-'} ft
+                      </>
+                    )}
                   </td>
                 </tr>
                 <tr>

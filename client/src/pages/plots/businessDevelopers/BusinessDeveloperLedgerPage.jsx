@@ -34,8 +34,20 @@ const BusinessDeveloperLedgerPage = () => {
           const imgParam = sp?.profileImage ? `&profileimage=${encodeURIComponent(sp.profileImage)}` : '';
 
           const destinationLedgerId = sp?.ledgerId || targetId;
+          const mappedEntries = (res.data?.transactions || []).map((tx, idx) => ({
+            _id: tx.id || tx._id || `tx-${idx}`,
+            date: tx.date,
+            particular: tx.particular || tx.description || tx.roleLabel || 'Commission Entry',
+            credit: Number(tx.credit || 0),
+            debit: Number(tx.debit || 0),
+            balance: Number(tx.balance || 0),
+            entryType: tx.category === 'COMMISSION_FIXED' || tx.category === 'INCENTIVE' ? 'AUTO_COMMISSION' : tx.type,
+          }));
 
-          navigate(`/dashboard/ledger/${destinationLedgerId}?name=${name}&empid=${empId}&ledgertype=${computedType}${imgParam}`, { replace: true });
+          navigate(`/dashboard/ledger/${destinationLedgerId}?name=${name}&empid=${empId}&ledgertype=${computedType}${imgParam}`, {
+            replace: true,
+            state: { sponsorEntries: mappedEntries }
+          });
         })
         .catch(() => {
           navigate(`/dashboard/ledger/${targetId}?name=Business Developer&ledgertype=associate`, { replace: true });
