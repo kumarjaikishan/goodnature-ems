@@ -196,10 +196,14 @@ const PlotReports = () => {
   const filteredBookings = useMemo(() => {
     if (!Array.isArray(data) || activeTab !== 'bookings') return [];
     return data.filter((b) => {
+      const q = searchTerm.trim().toLowerCase();
       const matchesSearch =
-        b.bookingNumber?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (b.customerId?.name || b.customerName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (b.customerId?.mobile || b.customerMobile || '').includes(searchTerm);
+        !q ||
+        b.bookingNumber?.toLowerCase().includes(q) ||
+        (b.plotId?.plotNumber || b.plotNumber || '').toLowerCase().includes(q) ||
+        (b.customerId?.name || b.customerName || '').toLowerCase().includes(q) ||
+        (b.customerId?.mobile || b.customerMobile || '').includes(q) ||
+        (b.customerId?.customerId || '').toLowerCase().includes(q);
 
       const matchesScheme = !schemeFilter || b.scheme === schemeFilter;
       const matchesStatus = !statusFilter || b.status === statusFilter;
@@ -228,10 +232,14 @@ const PlotReports = () => {
   const filteredDues = useMemo(() => {
     if (!Array.isArray(data) || activeTab !== 'dues') return [];
     return data.filter((b) => {
+      const q = searchTerm.trim().toLowerCase();
       const matchesSearch =
-        b.bookingNumber?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (b.customerId?.name || b.customerName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (b.customerId?.mobile || b.customerMobile || '').includes(searchTerm);
+        !q ||
+        b.bookingNumber?.toLowerCase().includes(q) ||
+        (b.plotId?.plotNumber || b.plotNumber || '').toLowerCase().includes(q) ||
+        (b.customerId?.name || b.customerName || '').toLowerCase().includes(q) ||
+        (b.customerId?.mobile || b.customerMobile || '').includes(q) ||
+        (b.customerId?.customerId || '').toLowerCase().includes(q);
 
       const matchesScheme = !schemeFilter || b.scheme === schemeFilter;
       const matchesDueStatus = !statusFilter || b.dueStatus === statusFilter;

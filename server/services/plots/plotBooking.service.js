@@ -1617,18 +1617,23 @@ class PlotBookingService {
 
     if (filters.search) {
       const s = filters.search.trim();
-      const matchingCustomers = await PlotCustomer.find({
-        $or: [
-          { name: { $regex: s, $options: 'i' } },
-          { mobile: { $regex: s, $options: 'i' } },
-          { customerId: { $regex: s, $options: 'i' } }
-        ]
-      }).select('_id').lean();
+      const [matchingCustomers, matchingPlots] = await Promise.all([
+        PlotCustomer.find({
+          $or: [
+            { name: { $regex: s, $options: 'i' } },
+            { mobile: { $regex: s, $options: 'i' } },
+            { customerId: { $regex: s, $options: 'i' } }
+          ]
+        }).select('_id').lean(),
+        Plot.find({ plotNumber: { $regex: s, $options: 'i' } }).select('_id').lean()
+      ]);
       const cIds = matchingCustomers.map(c => c._id);
+      const pIds = matchingPlots.map(p => p._id);
 
       const searchConditions = [
         { bookingNumber: { $regex: s, $options: 'i' } },
-        ...(cIds.length > 0 ? [{ customerId: { $in: cIds } }] : [])
+        ...(cIds.length > 0 ? [{ customerId: { $in: cIds } }] : []),
+        ...(pIds.length > 0 ? [{ plotId: { $in: pIds } }] : [])
       ];
 
       if (query.$or) {
