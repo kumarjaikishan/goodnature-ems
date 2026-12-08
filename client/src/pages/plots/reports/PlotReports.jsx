@@ -11,6 +11,7 @@ import Button from '@/components/ui/Button';
 import { FileSpreadsheet } from 'lucide-react';
 import { exportJsonToExcel } from '../../../utils/excelHelper';
 import usePermission from '../../../utils/CheckPermission';
+import { getBookingPlotNumbers, getBookingPlotArea } from '../../../utils/plotBookingHelpers';
 
 import { getBookingColumns } from './components/BookingColumns';
 import { getDueColumns } from './components/DueAndHoldColumns';
@@ -200,7 +201,7 @@ const PlotReports = () => {
       const matchesSearch =
         !q ||
         b.bookingNumber?.toLowerCase().includes(q) ||
-        (b.plotId?.plotNumber || b.plotNumber || '').toLowerCase().includes(q) ||
+        getBookingPlotNumbers(b, '').toLowerCase().includes(q) ||
         (b.customerId?.name || b.customerName || '').toLowerCase().includes(q) ||
         (b.customerId?.mobile || b.customerMobile || '').includes(q) ||
         (b.customerId?.customerId || '').toLowerCase().includes(q);
@@ -236,7 +237,7 @@ const PlotReports = () => {
       const matchesSearch =
         !q ||
         b.bookingNumber?.toLowerCase().includes(q) ||
-        (b.plotId?.plotNumber || b.plotNumber || '').toLowerCase().includes(q) ||
+        getBookingPlotNumbers(b, '').toLowerCase().includes(q) ||
         (b.customerId?.name || b.customerName || '').toLowerCase().includes(q) ||
         (b.customerId?.mobile || b.customerMobile || '').includes(q) ||
         (b.customerId?.customerId || '').toLowerCase().includes(q);
@@ -306,7 +307,7 @@ const PlotReports = () => {
         const netPayable = Math.max(0, plotValue - discount);
         const outstanding = Number(row.remainingAmount || 0);
         const paidAmt = Math.max(0, netPayable - outstanding);
-        const area = row.plotId?.plotSize || row.plotId?.area || row.plotId?.areaSqFt || 0;
+        const area = getBookingPlotArea(row);
 
         sumPlotValue += plotValue;
         sumDiscount += discount;
@@ -317,7 +318,7 @@ const PlotReports = () => {
         return {
           'Booking Date': Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN'),
           'Booking No': row.bookingNumber || '',
-          'Plot No': row.plotId?.plotNumber || 'N/A',
+          'Plot No': getBookingPlotNumbers(row),
           'Area (Sq Ft)': area > 0 ? Number(area) : '',
           'Customer Name': row.customerId?.name || row.customerName || 'N/A',
           'Customer ID': row.customerId?.customerId || row.customerId?.customerCode || row.customerCode || '',

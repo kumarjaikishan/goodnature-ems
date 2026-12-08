@@ -1321,7 +1321,8 @@ class PlotCollectionService {
           path: 'bookingId',
           populate: [
             { path: 'customerId', select: 'name customerId mobile address' },
-            { path: 'plotId', populate: { path: 'seriesId' } }
+            { path: 'plotId', populate: { path: 'seriesId' } },
+            { path: 'plotIds', populate: { path: 'seriesId' } }
           ],
         })
         .sort({ createdAt: -1 })
@@ -1348,7 +1349,8 @@ class PlotCollectionService {
           populate: [
             { path: 'customerId', select: 'name customerId mobile address email fatherOrHusbandName relationType guardianName' },
             { path: 'sponsorId', select: 'name customerId' },
-            { path: 'plotId', populate: { path: 'seriesId' } }
+            { path: 'plotId', populate: { path: 'seriesId' } },
+            { path: 'plotIds', populate: { path: 'seriesId' } }
           ],
         });
     } else if (typeof id === 'string') {
@@ -1369,6 +1371,7 @@ class PlotCollectionService {
             { path: 'customerId', select: 'name customerId mobile address email fatherOrHusbandName relationType guardianName' },
             { path: 'sponsorId', select: 'name customerId' },
             { path: 'plotId', populate: { path: 'seriesId' } },
+            { path: 'plotIds', populate: { path: 'seriesId' } },
           ],
         });
     }

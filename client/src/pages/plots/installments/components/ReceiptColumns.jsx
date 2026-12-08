@@ -1,6 +1,7 @@
 
 import React from 'react';
 import { Clock, XCircle, Check, Printer, Trash2 } from 'lucide-react';
+import { getBookingPlotNumbers } from '@/utils/plotBookingHelpers';
 
 export const getReceiptColumns = ({
   navigate,
@@ -76,14 +77,14 @@ export const getReceiptColumns = ({
     },
     {
       name: 'Plot',
-      selector: (row) => row.bookingId?.plotId?.plotNumber || '-',
+      selector: (row) => getBookingPlotNumbers(row.bookingId, '-'),
       cell: (row) => (
         <span className="font-bold text-teal-800 text-xs font-mono whitespace-nowrap">
-          {row.bookingId?.plotId?.plotNumber || '-'}
+          {getBookingPlotNumbers(row.bookingId, '-')}
         </span>
       ),
       sortable: true,
-      minWidth: '70px',
+      minWidth: '90px',
       compact: true,
     },
     {

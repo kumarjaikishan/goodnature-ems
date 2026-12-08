@@ -5,6 +5,7 @@ import api from '../../../api/axios';
 import { toast } from '../../../utils/toast';
 import PageLoader from '../../../components/common/PageLoader';
 import { confirmDialog } from '../../../utils/confirmDialog';
+import { getBookingPlotNumbers, getBookingPlotArea } from '../../../utils/plotBookingHelpers';
 import {
   ArrowLeft,
   BookOpen,
@@ -183,8 +184,9 @@ const PlotBookingDetails = () => {
       : (booking.sponsorId || customer.sponsorId || {});
   const plot = booking.plotId || {};
   const series = plot.seriesId || {};
+  const displayPlotNumbers = getBookingPlotNumbers(booking, '-');
 
-  const plotAreaSize = Number(plot.plotSize) || 0;
+  const plotAreaSize = getBookingPlotArea(booking) || Number(plot.plotSize) || 0;
   // Calculate dynamic effective booked rate from booking.plotValue / plotArea or booking.basePlotRate
   const bookingEffectiveRate = plotAreaSize > 0 && booking.plotValue > 0
     ? Math.round((Number(booking.plotValue) / plotAreaSize) * 100) / 100
@@ -248,7 +250,7 @@ const PlotBookingDetails = () => {
               <p className="text-xs text-slate-500 mt-0.5 whitespace-nowrap">
                 Customer: <strong className="text-slate-800">{customer.name || booking.customerName || '-'}</strong>
                 <span className="mx-2 text-slate-300">|</span>
-                Plot: <strong className="text-teal-800 font-bold">#{plot.plotNumber}</strong>
+                Plot: <strong className="text-teal-800 font-bold">#{displayPlotNumbers}</strong>
               </p>
             </div>
           </div>
@@ -603,7 +605,7 @@ const PlotBookingDetails = () => {
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
             <div>
               <span className="text-slate-400 font-medium block text-[0.68rem] uppercase">Plot Number</span>
-              <span className="font-bold text-slate-800 text-sm">#{plot.plotNumber || '-'}</span>
+              <span className="font-bold text-slate-800 text-sm">#{displayPlotNumbers}</span>
             </div>
             <div>
               <span className="text-slate-400 font-medium block text-[0.68rem] uppercase">Series / Block</span>

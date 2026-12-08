@@ -24,6 +24,23 @@ const plotConfigService = require('./plotConfig.service');
 const plotDeveloperService = require('./plotDeveloper.service');
 const { disburseRefundTransaction } = require('./plotRefundHelper');
 
+function getBookingPlotIds(b) {
+  if (!b) return [];
+  if (Array.isArray(b.plotIds) && b.plotIds.length > 0) {
+    return b.plotIds.map((p) => p?._id || p).filter(Boolean);
+  }
+  return b.plotId ? [b.plotId?._id || b.plotId] : [];
+}
+
+function formatBookingPlotNumbers(b) {
+  if (!b) return 'N/A';
+  if (Array.isArray(b.plotIds) && b.plotIds.length > 0) {
+    const nums = b.plotIds.map((p) => p?.plotNumber).filter(Boolean);
+    if (nums.length > 0) return nums.join(', ');
+  }
+  return b.plotId?.plotNumber || 'N/A';
+}
+
 /**
  * Keep agreement.landParcels parcel-level stock in sync on allocation (+delta) or release (-delta).
  */
@@ -140,7 +157,8 @@ class PlotBookingService {
     session.startTransaction();
     try {
       const {
-        plotId,
+        plotId: singlePlotId,
+        plotIds: inputPlotIds,
         customerId,
         customerName,
         customerMobile,
@@ -176,21 +194,38 @@ class PlotBookingService {
         throw ApiError.badRequest('Scheme Plan is mandatory. Please select a valid Scheme Plan to lock in tenure and commission rates.');
       }
 
-      const plot = await Plot.findById(plotId).session(session);
-      if (!plot) throw ApiError.notFound('Plot not found');
-      if (plot.status !== 'AVAILABLE') {
-        throw ApiError.badRequest(`Plot ${plot.plotNumber} is not available (Status: ${plot.status})`);
+      const rawPlotIds = Array.isArray(inputPlotIds) && inputPlotIds.length > 0
+        ? inputPlotIds
+        : (singlePlotId ? [singlePlotId] : []);
+      const resolvedPlotIds = [...new Set(rawPlotIds.map((id) => String(id)).filter(Boolean))];
+      if (resolvedPlotIds.length === 0) {
+        throw ApiError.badRequest('Please select at least one plot');
       }
-      if (plot.isHidden) {
-        throw ApiError.badRequest(`Plot ${plot.plotNumber} is hidden and cannot be booked`);
+
+      const plots = await Plot.find({ _id: { $in: resolvedPlotIds } }).session(session);
+      if (plots.length !== resolvedPlotIds.length) {
+        throw ApiError.notFound('One or more selected plots were not found');
       }
-      if (plot.projectId) {
-        const PlotProject = require('../../models/PlotProject');
-        const proj = await PlotProject.findById(plot.projectId).session(session);
-        if (proj?.isHidden) {
-          throw ApiError.badRequest(`Project "${proj.name}" is currently hidden and its plots cannot be booked`);
+
+      const PlotProject = require('../../models/PlotProject');
+      for (const p of plots) {
+        if (p.status !== 'AVAILABLE') {
+          throw ApiError.badRequest(`Plot ${p.plotNumber} is not available (Status: ${p.status})`);
+        }
+        if (p.isHidden) {
+          throw ApiError.badRequest(`Plot ${p.plotNumber} is hidden and cannot be booked`);
+        }
+        if (p.projectId) {
+          const proj = await PlotProject.findById(p.projectId).session(session);
+          if (proj?.isHidden) {
+            throw ApiError.badRequest(`Project "${proj.name}" is currently hidden and its plots cannot be booked`);
+          }
         }
       }
+
+      const plot = plots[0];
+      const plotId = plot._id;
+      const plotNumbersLabel = plots.map((p) => p.plotNumber).filter(Boolean).join(', ');
 
       // Resolve branchId and branchPartnerId
       let resolvedBranchId = data.branchId || null;
@@ -227,7 +262,7 @@ class PlotBookingService {
         else if (bDoc?.branchPartnerIds?.length > 0) resolvedBranchPartnerId = bDoc.branchPartnerIds[0];
       }
 
-      const requiredPlotArea = plot.plotSize || plot.area || 0;
+      const requiredPlotArea = plots.reduce((sum, p) => sum + Number(p.plotSize || p.area || 0), 0);
 
       // 1b. Process & Validate Mandatory Land Stock Sourcing
       if (!Array.isArray(landSourcing) || landSourcing.filter((item) => Number(item.allocatedSqFt) > 0).length === 0) {
@@ -377,11 +412,18 @@ class PlotBookingService {
 
       let appliedPremiumHeads = [];
       let totalPremiumPercent = 0;
+      let baseCalculatedValue = 0;
 
       if (data.appliedPremiumHeads !== undefined && Array.isArray(data.appliedPremiumHeads)) {
         appliedPremiumHeads = data.appliedPremiumHeads.filter(h => h && h.name && Number(h.extraPercent) > 0);
         totalPremiumPercent = appliedPremiumHeads.reduce((sum, h) => sum + (Number(h.extraPercent) || 0), 0);
+        baseCalculatedValue = Math.round(requiredPlotArea * basePlotRate * (1 + totalPremiumPercent / 100));
       } else {
+        for (const p of plots) {
+          const pPct = plotConfigService.calculatePlotTotalPremiumPercent(p, rateConfig);
+          const pSize = Number(p.plotSize || p.area || 0);
+          baseCalculatedValue += Math.round(pSize * basePlotRate * (1 + pPct / 100));
+        }
         totalPremiumPercent = plotConfigService.calculatePlotTotalPremiumPercent(plot, rateConfig);
         if (plot?.premiumHeads && Array.isArray(plot.premiumHeads) && plot.premiumHeads.length > 0) {
           appliedPremiumHeads = plot.premiumHeads;
@@ -394,8 +436,6 @@ class PlotBookingService {
       let tenureAdjPercent = 0;
       let tenureAdjAction = 'NONE';
       let tenureAdjAmount = 0;
-
-      const baseCalculatedValue = Math.round(plot.plotSize * basePlotRate * (1 + totalPremiumPercent / 100));
 
       if (resolvedTenure >= 0 && Array.isArray(rateConfig.emiTenureAdjustments) && rateConfig.emiTenureAdjustments.length > 0) {
         const matchingSlab = rateConfig.emiTenureAdjustments.find((s) => Number(s.tenureMonths) === Number(resolvedTenure));
@@ -557,6 +597,7 @@ class PlotBookingService {
         branchId: resolvedBranchId || null,
         branchPartnerId: resolvedBranchPartnerId || null,
         plotId,
+        plotIds: resolvedPlotIds,
         projectId: resolvedProjectId,
         projectName: resolvedProjectName,
         plotValue,
@@ -644,14 +685,16 @@ class PlotBookingService {
           sqFt: grp.allocatedSqFt,
           runningAvailableSqFt: 0,
           date: booking.bookingDate,
-          remarks: `Allocated ${grp.allocatedSqFt.toLocaleString('en-IN')} SqFt (${(grp.allocatedSqFt / 435.6).toFixed(3)} Dismil) to Booking #${booking.bookingNumber} (${customer.name}, Plot ${plot.plotNumber})${remarksDetails}`,
+          remarks: `Allocated ${grp.allocatedSqFt.toLocaleString('en-IN')} SqFt (${(grp.allocatedSqFt / 435.6).toFixed(3)} Dismil) to Booking #${booking.bookingNumber} (${customer.name}, Plot ${plotNumbersLabel})${remarksDetails}`,
           performedBy: processedBy,
         });
         await stockLog.save({ session });
       }
 
-      plot.status = bookingType === 'HOLD' ? 'HOLD' : 'BOOKED';
-      await plot.save({ session });
+      await Plot.updateMany(
+        { _id: { $in: resolvedPlotIds } },
+        { $set: { status: bookingType === 'HOLD' ? 'HOLD' : 'BOOKED' } }
+      ).session(session);
 
       // Scheme Engine & Installment Schedule
       if (bookingType === 'BOOKING') {
@@ -1296,7 +1339,10 @@ class PlotBookingService {
         }
       }
 
-      await Plot.findByIdAndUpdate(booking.plotId, { status: 'AVAILABLE' }).session(session);
+      const cancelPlotIds = getBookingPlotIds(booking);
+      if (cancelPlotIds.length > 0) {
+        await Plot.updateMany({ _id: { $in: cancelPlotIds } }, { $set: { status: 'AVAILABLE' } }).session(session);
+      }
 
       // Commission Reversal to Associate / Partner / Branch Ledgers
       const shouldReverseCommission = Boolean(refundData.reverseCommission);
@@ -1528,7 +1574,10 @@ class PlotBookingService {
         hold.status = 'CANCELLED';
         await hold.save({ session });
 
-        await Plot.findByIdAndUpdate(hold.plotId, { status: 'AVAILABLE' }).session(session);
+        const holdPlotIds = getBookingPlotIds(hold);
+        if (holdPlotIds.length > 0) {
+          await Plot.updateMany({ _id: { $in: holdPlotIds } }, { $set: { status: 'AVAILABLE' } }).session(session);
+        }
 
         await new PlotAuditLog({
           action: 'HOLD_EXPIRED',
@@ -1633,7 +1682,7 @@ class PlotBookingService {
       const searchConditions = [
         { bookingNumber: { $regex: s, $options: 'i' } },
         ...(cIds.length > 0 ? [{ customerId: { $in: cIds } }] : []),
-        ...(pIds.length > 0 ? [{ plotId: { $in: pIds } }] : [])
+        ...(pIds.length > 0 ? [{ $or: [{ plotId: { $in: pIds } }, { plotIds: { $in: pIds } }] }] : [])
       ];
 
       if (query.$or) {
@@ -1660,6 +1709,10 @@ class PlotBookingService {
           path: 'plotId',
           populate: { path: 'seriesId' }
         })
+        .populate({
+          path: 'plotIds',
+          populate: { path: 'seriesId' }
+        })
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit),
@@ -1680,6 +1733,10 @@ class PlotBookingService {
       .populate('sponsorId', 'name sponsorCode customerCode customerId mobile address email')
       .populate({
         path: 'plotId',
+        populate: { path: 'seriesId' }
+      })
+      .populate({
+        path: 'plotIds',
         populate: { path: 'seriesId' }
       })
       .populate('landSourcing.agreementId', 'agreementNumber mauja thanaNumber khataNumber khesraNumber jamabandiNumber landParcels');
@@ -1722,7 +1779,7 @@ class PlotBookingService {
       throw ApiError.badRequest('Invalid agreement date provided');
     }
 
-    const booking = await PlotBooking.findById(id).populate('plotId');
+    const booking = await PlotBooking.findById(id).populate('plotId').populate('plotIds');
     if (!booking) throw ApiError.notFound('Booking not found');
 
     const bDate = new Date(booking.bookingDate || booking.createdAt);
@@ -1736,7 +1793,9 @@ class PlotBookingService {
     // Check downpayment requirement
     const netVal = Math.max(0, (booking.plotValue || 0) - (booking.discount || 0));
     const paid = Math.max(0, netVal - (booking.remainingAmount || 0));
-    const plotArea = Number(booking.plotId?.plotSize || booking.plotId?.area || 0);
+    const plotArea = Array.isArray(booking.plotIds) && booking.plotIds.length > 0
+      ? booking.plotIds.reduce((sum, p) => sum + Number(p?.plotSize || p?.area || 0), 0)
+      : Number(booking.plotId?.plotSize || booking.plotId?.area || 0);
     const dpReq = booking.scheme === 'FULL_PAYMENT'
       ? netVal
       : (booking.downpaymentAmount || booking.bookingAmount || (booking.downpaymentRate && plotArea > 0 ? booking.downpaymentRate * plotArea : Math.round(netVal * 0.4)));
@@ -1782,6 +1841,10 @@ class PlotBookingService {
         path: 'plotId',
         populate: { path: 'seriesId' },
       })
+      .populate({
+        path: 'plotIds',
+        populate: { path: 'seriesId' },
+      })
       .populate('projectId')
       .populate('landSourcing.agreementId', 'agreementNumber mauja thanaNumber khataNumber khesraNumber jamabandiNumber landParcels');
 
@@ -1814,7 +1877,7 @@ class PlotBookingService {
       date: booking.bookingDate || booking.createdAt,
       type: 'DEBIT',
       category: 'BOOKING_CONSIDERATION',
-      particulars: `Plot Consideration - Plot #${booking.plotId?.plotNumber || 'N/A'}${booking.projectId?.projectName ? ` (${booking.projectId.projectName})` : ''}`,
+      particulars: `Plot Consideration - Plot #${formatBookingPlotNumbers(booking)}${booking.projectId?.projectName ? ` (${booking.projectId.projectName})` : ''}`,
       referenceNumber: booking.bookingNumber,
       paymentMode: 'CONTRACT',
       debit: netPlotValue,
@@ -1873,7 +1936,7 @@ class PlotBookingService {
         date: cancelDate,
         type: 'CREDIT',
         category: 'CONTRACT_CANCELLATION',
-        particulars: `Plot Booking Contract Cancelled & Plot #${booking.plotId?.plotNumber || ''} Released to Inventory`,
+        particulars: `Plot Booking Contract Cancelled & Plot #${formatBookingPlotNumbers(booking)} Released to Inventory`,
         referenceNumber: booking.bookingNumber ? `CNCL-${booking.bookingNumber}` : 'CANCEL-CONTRACT',
         paymentMode: 'ADJUSTMENT',
         debit: 0,
@@ -2814,8 +2877,9 @@ class PlotBookingService {
       await PlotSponsorCommission.deleteMany({ bookingId: id }).session(session);
       await PlotBookingRevision.deleteMany({ bookingId: id }).session(session);
 
-      if (booking.plotId) {
-        await Plot.findByIdAndUpdate(booking.plotId, { status: 'AVAILABLE' }).session(session);
+      const deletePlotIds = getBookingPlotIds(booking);
+      if (deletePlotIds.length > 0) {
+        await Plot.updateMany({ _id: { $in: deletePlotIds } }, { $set: { status: 'AVAILABLE' } }).session(session);
       }
 
       await PlotBooking.findByIdAndDelete(id).session(session);

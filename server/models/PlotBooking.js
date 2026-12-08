@@ -41,6 +41,12 @@ const plotBookingSchema = new mongoose.Schema(
       ref: 'Plot',
       required: true,
     },
+    plotIds: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Plot',
+      },
+    ],
     projectId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'PlotProject',

@@ -20,6 +20,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSelector } from 'react-redux';
 import api from '../../../api/axios';
 import { toast } from '../../../utils/toast';
+import { getBookingPlotNumbers } from '@/utils/plotBookingHelpers';
 import { useLocation, useNavigate } from 'react-router-dom';
 import DataTable from '@/components/common/DataTable';
 import { useCustomStyles } from '../../admin/attandence/attandencehelper';
@@ -717,7 +718,7 @@ const InstallmentCollection = ({ type, initialView }) => {
       const receiptNo = (r.receiptNumber || '').toLowerCase();
       const cleanReceiptNo = (r.receiptNumber || '').replace(/^RO-/, '').toLowerCase();
       const bookingNo = (r.bookingId?.bookingNumber || '').toLowerCase();
-      const plotNo = (r.bookingId?.plotId?.plotNumber || '').toLowerCase();
+      const plotNo = getBookingPlotNumbers(r.bookingId, '').toLowerCase();
       const customerName = (r.bookingId?.customerId?.name || '').toLowerCase();
       const customerCode = (r.bookingId?.customerId?.customerId || '').toLowerCase();
       const receiptType = (r.receiptType || '').toLowerCase();

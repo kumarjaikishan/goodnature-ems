@@ -170,6 +170,7 @@ class PlotReportService {
         .populate('customerId', 'name customerId customerCode mobile')
         .populate('sponsorId', 'name customerId')
         .populate('plotId', 'plotNumber plotSize plotType')
+        .populate('plotIds', 'plotNumber plotSize plotType')
         .sort({ createdAt: -1 })
         .lean();
 
@@ -194,6 +195,7 @@ class PlotReportService {
         .populate('customerId', 'name customerId customerCode mobile')
         .populate('sponsorId', 'name customerId')
         .populate('plotId', 'plotNumber plotSize plotType')
+        .populate('plotIds', 'plotNumber plotSize plotType')
         .sort({ createdAt: -1 })
         .lean();
 
@@ -219,7 +221,8 @@ class PlotReportService {
           path: 'bookingId',
           populate: [
             { path: 'customerId', select: 'name customerId mobile' },
-            { path: 'plotId', populate: { path: 'seriesId' } }
+            { path: 'plotId', populate: { path: 'seriesId' } },
+            { path: 'plotIds', populate: { path: 'seriesId' } }
           ],
         })
         .sort({ createdAt: -1 });
@@ -240,7 +243,10 @@ class PlotReportService {
         .populate('installmentId', 'dueAmount amount paidAmount')
         .populate({
           path: 'bookingId',
-          populate: { path: 'plotId', select: 'plotNumber' }
+          populate: [
+            { path: 'plotId', select: 'plotNumber' },
+            { path: 'plotIds', select: 'plotNumber' }
+          ]
         })
         .sort({ createdAt: -1 })
         .lean();

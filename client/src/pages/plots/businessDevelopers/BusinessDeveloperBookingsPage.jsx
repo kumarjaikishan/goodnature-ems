@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { apiClient } from '../../../utils/apiClient';
 import { toast } from '../../../utils/toast';
+import { getBookingPlotNumbers, getBookingPlotArea } from '@/utils/plotBookingHelpers';
 import DataTable from '@/components/common/DataTable';
 import PageLoader from '../../../components/common/PageLoader';
 import Select from '../../../components/ui/Select';
@@ -82,7 +83,7 @@ const BusinessDeveloperBookingsPage = () => {
       (b.bookingNumber && b.bookingNumber.toLowerCase().includes(q)) ||
       (b.customerId?.name && b.customerId.name.toLowerCase().includes(q)) ||
       (b.customerId?.mobile && b.customerId.mobile.includes(q)) ||
-      (b.plotId?.plotNumber && b.plotId.plotNumber.toLowerCase().includes(q)) ||
+      getBookingPlotNumbers(b, '').toLowerCase().includes(q) ||
       (b.sponsorId?.name && b.sponsorId.name.toLowerCase().includes(q))
     );
   });
@@ -132,11 +133,11 @@ const BusinessDeveloperBookingsPage = () => {
     },
     {
       name: 'Plot No / Type',
-      selector: (row) => row.plotId?.plotNumber || 'N/A',
+      selector: (row) => getBookingPlotNumbers(row),
       cell: (row) => (
         <div>
-          <span className="font-bold text-slate-900 text-xs">{row.plotId?.plotNumber || '-'}</span>
-          <p className="text-[11px] text-slate-500">{row.plotId?.plotSize || row.plotId?.area || 0} sqft</p>
+          <span className="font-bold text-slate-900 text-xs">{getBookingPlotNumbers(row, '-')}</span>
+          <p className="text-[11px] text-slate-500">{getBookingPlotArea(row)} sqft</p>
         </div>
       ),
       sortable: true,

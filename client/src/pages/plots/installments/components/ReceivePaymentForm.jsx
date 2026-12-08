@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { getBookingPlotNumbers } from '@/utils/plotBookingHelpers';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import api from '@/api/axios';
@@ -107,7 +108,7 @@ const ReceivePaymentForm = ({
     return (bookings || []).map((b) => {
       const bNum = b.bookingNumber || '-';
       const custName = b.customerId?.name || b.customerName || '';
-      const plotNum = b.plotId?.plotNumber || '';
+      const plotNum = getBookingPlotNumbers(b, '');
 
       const parts = [];
       if (custName) parts.push(custName);

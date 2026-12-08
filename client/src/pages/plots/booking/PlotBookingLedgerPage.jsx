@@ -8,6 +8,7 @@ import Modalbox from '@/components/custommodal/Modalbox';
 import api from '@/api/axios';
 import { toast } from '@/utils/toast';
 import { amountInWords } from '@/utils/numToWord';
+import { getBookingPlotNumbers, getBookingPlotArea } from '@/utils/plotBookingHelpers';
 import { DateInput } from '@/components/ui/DateInput';
 import {
   ArrowLeft,
@@ -103,7 +104,8 @@ const PlotBookingLedgerPage = () => {
   const pendingSettlementBalance = Number(summary.pendingSettlementBalance ?? 0);
   const isFullySettled = summary.isFullySettled || (isCancelled && pendingSettlementBalance <= 0);
 
-  const plotArea = plot.plotSize || plot.area || plot.areaSqFt || 0;
+  const displayPlotNumbers = getBookingPlotNumbers(b, 'N/A');
+  const plotArea = getBookingPlotArea(b) || plot.plotSize || plot.area || plot.areaSqFt || 0;
   const effectiveRate = b.effectivePlotRate || (plotArea > 0 ? Math.round(grossVal / plotArea) : 0);
 
   const fetchTreasury = async () => {
@@ -342,7 +344,7 @@ const PlotBookingLedgerPage = () => {
           </div>
           <div class="info-cell">
             <div class="info-row"><span class="info-label">Booking No:</span> <span class="info-val" style="font-family: monospace; color: #0f766e;">${b.bookingNumber || '-'}</span></div>
-            <div class="info-row"><span class="info-label">Plot Number:</span> <span class="info-val">Plot #${plot.plotNumber || 'N/A'} (${plotArea} Sq Ft)</span></div>
+            <div class="info-row"><span class="info-label">Plot Number:</span> <span class="info-val">Plot #${displayPlotNumbers} (${plotArea} Sq Ft)</span></div>
             <div class="info-row"><span class="info-label">Project / Series:</span> <span class="info-val">${project.projectName || plot.seriesId?.seriesName || 'Standard Layout'}</span></div>
             <div class="info-row"><span class="info-label">Payment Scheme:</span> <span class="info-val">${b.scheme === 'FULL_PAYMENT' ? 'Full Payment' : 'Monthly EMI'}</span></div>
             <div class="info-row"><span class="info-label">Booking Date:</span> <span class="info-val">${new Date(b.bookingDate || b.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>
@@ -549,7 +551,7 @@ const PlotBookingLedgerPage = () => {
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               Customer: <strong className="text-slate-800">{customer.name || b.customerName || 'N/A'}</strong> • Plot:{' '}
-              <strong className="text-teal-800">#{plot.plotNumber || 'N/A'}</strong> ({plotArea} Sq Ft) • Project:{' '}
+              <strong className="text-teal-800">#{displayPlotNumbers}</strong> ({plotArea} Sq Ft) • Project:{' '}
               <strong className="text-slate-800">{project.projectName || plot.seriesId?.seriesName || 'Standard Layout'}</strong>
             </p>
           </div>
@@ -648,10 +650,10 @@ const PlotBookingLedgerPage = () => {
                 </div>
                 <p className="text-xs text-slate-600 mt-0.5">
                   {summary.refundSettlementType === 'DEDUCTION_PENALTY'
-                    ? `Plot #${plot.plotNumber || ''} has been released to inventory. Cancelled with ${summary.refundDeductionPercent > 0 ? `${summary.refundDeductionPercent}%` : 'Flat ₹'} administrative penalty deduction of ₹${summary.refundDeduction.toLocaleString('en-IN')}.`
+                    ? `Plot #${displayPlotNumbers} has been released to inventory. Cancelled with ${summary.refundDeductionPercent > 0 ? `${summary.refundDeductionPercent}%` : 'Flat ₹'} administrative penalty deduction of ₹${summary.refundDeduction.toLocaleString('en-IN')}.`
                     : summary.refundSettlementType === 'INTEREST_RETURN'
-                    ? `Plot #${plot.plotNumber || ''} has been released to inventory. Settled with extra growth/interest return of ${summary.refundInterestRate}% P.A. (+₹${summary.refundInterestAmount.toLocaleString('en-IN')}).`
-                    : `Plot #${plot.plotNumber || ''} has been released back to stock upon cancellation.`}
+                    ? `Plot #${displayPlotNumbers} has been released to inventory. Settled with extra growth/interest return of ${summary.refundInterestRate}% P.A. (+₹${summary.refundInterestAmount.toLocaleString('en-IN')}).`
+                    : `Plot #${displayPlotNumbers} has been released back to stock upon cancellation.`}
                 </p>
               </div>
             </div>
@@ -1286,7 +1288,7 @@ const PlotBookingLedgerPage = () => {
               <div className="grid grid-cols-2 gap-3 text-slate-700">
                 <div>
                   <span className="text-[10px] text-slate-400 block font-bold uppercase">Plot Number</span>
-                  <span className="font-bold text-teal-800 text-sm">Plot #{plot.plotNumber || 'N/A'}</span>
+                  <span className="font-bold text-teal-800 text-sm">Plot #{displayPlotNumbers}</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 block font-bold uppercase">Allocated Area</span>

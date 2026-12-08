@@ -38,9 +38,23 @@ export default function PlotBooking() {
   const [searchResults, setSearchResults] = useState([]);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
 
-  // Plot selection & Premium Heads toggles
-  const [selectedPlot, setSelectedPlot] = useState(null);
+  // Plot selection & Premium Heads toggles (supports single or multiple plots)
+  const [selectedPlots, setSelectedPlots] = useState([]);
   const [selectedPremiumHeads, setSelectedPremiumHeads] = useState([]); // [{ name, extraPercent, active: boolean }]
+
+  const selectedPlot = useMemo(() => {
+    if (selectedPlots.length === 0) return null;
+    if (selectedPlots.length === 1) return selectedPlots[0];
+    const totalSize = selectedPlots.reduce((sum, p) => sum + Number(p.plotSize || p.area || 0), 0);
+    return {
+      ...selectedPlots[0],
+      plotNumber: selectedPlots.map((p) => p.plotNumber).filter(Boolean).join(', '),
+      plotSize: totalSize,
+      area: totalSize,
+      plotType: selectedPlots.some((p) => p.plotType === 'CORNER') ? 'CORNER' : 'NORMAL',
+      selectedCount: selectedPlots.length,
+    };
+  }, [selectedPlots]);
 
   // Land stock sourcing allocations: [{ sourceType, agreementId, agreementNumber, deedId, deedNumber, allocatedSqFt }]
   const [landSourcing, setLandSourcing] = useState([]);
@@ -62,6 +76,7 @@ export default function PlotBooking() {
   const [form, setForm] = useState({
     customerId: '',
     plotId: '',
+    plotIds: [],
     projectId: '',
     projectName: '',
     bookingDate: new Date().toISOString().split('T')[0],
@@ -174,7 +189,23 @@ export default function PlotBooking() {
     setForm((f) => ({ ...f, customerId: cust._id, sponsorId: sId }));
   };
 
-  // Plot Selection Handler
+  const buildCombinedPremiumHeads = (plotsArr) => {
+    const headMap = new Map();
+    for (const pl of plotsArr) {
+      if (Array.isArray(pl.premiumHeads) && pl.premiumHeads.length > 0) {
+        pl.premiumHeads.forEach((h) => {
+          if (h?.name && !headMap.has(h.name)) {
+            headMap.set(h.name, { name: h.name, extraPercent: Number(h.extraPercent) || 0, active: true });
+          }
+        });
+      } else if (pl.plotType === 'CORNER' && !headMap.has('Corner Plot')) {
+        headMap.set('Corner Plot', { name: 'Corner Plot', extraPercent: rateConfig?.cornerExtraPercent || 20, active: true });
+      }
+    }
+    return Array.from(headMap.values());
+  };
+
+  // Multi-Plot Selection Toggle Handler
   const handlePlotSelect = (plotId) => {
     const p = plots.find((item) => item._id === plotId);
     if (!p) return;
@@ -187,42 +218,44 @@ export default function PlotBooking() {
     const s = seriesList.find((s) => s._id === (p.seriesId?._id || p.seriesId));
     const finalProjectId = p.projectId?._id || p.projectId || s?.projectId?._id || s?.projectId || selectedProjectId || '';
     const finalProjectName = p.projectName || s?.projectName || projects.find((prj) => String(prj._id) === String(finalProjectId))?.name || '';
-
-    setSelectedPlot({
+    const enrichedPlot = {
       ...p,
       projectId: finalProjectId,
       projectName: finalProjectName,
-    });
+    };
+
+    const alreadySelected = selectedPlots.some((item) => item._id === plotId);
+    const nextPlots = alreadySelected
+      ? selectedPlots.filter((item) => item._id !== plotId)
+      : [...selectedPlots, enrichedPlot];
+
+    setSelectedPlots(nextPlots);
     setForm((f) => ({
       ...f,
-      plotId: p._id,
-      projectId: finalProjectId,
-      projectName: finalProjectName,
+      plotId: nextPlots[0]?._id || '',
+      plotIds: nextPlots.map((item) => item._id),
+      projectId: nextPlots[0]?.projectId || finalProjectId,
+      projectName: nextPlots[0]?.projectName || finalProjectName,
     }));
-
-    // Initialize premium heads with default checked (active: true)
-    const heads = [];
-    if (Array.isArray(p.premiumHeads) && p.premiumHeads.length > 0) {
-      p.premiumHeads.forEach((h) => {
-        heads.push({ name: h.name, extraPercent: Number(h.extraPercent) || 0, active: true });
-      });
-    } else if (p.plotType === 'CORNER') {
-      heads.push({ name: 'Corner Plot', extraPercent: rateConfig?.cornerExtraPercent || 20, active: true });
-    }
-    setSelectedPremiumHeads(heads);
+    setSelectedPremiumHeads(buildCombinedPremiumHeads(nextPlots));
   };
 
   const handleProjectFilterChange = (projId) => {
     setSelectedProjectId(projId);
-    if (selectedPlot && projId) {
-      const plotProjId = selectedPlot.projectId?._id || selectedPlot.projectId;
-      const s = seriesList.find((series) => series._id === (selectedPlot.seriesId?._id || selectedPlot.seriesId));
-      const resolvedPlotProj = plotProjId || s?.projectId?._id || s?.projectId;
-      if (resolvedPlotProj && String(resolvedPlotProj) !== String(projId)) {
-        setSelectedPlot(null);
+    if (projId) {
+      const remaining = selectedPlots.filter((pl) => {
+        const plotProjId = pl.projectId?._id || pl.projectId;
+        const s = seriesList.find((series) => series._id === (pl.seriesId?._id || pl.seriesId));
+        const resolvedPlotProj = plotProjId || s?.projectId?._id || s?.projectId;
+        return !resolvedPlotProj || String(resolvedPlotProj) === String(projId);
+      });
+      if (remaining.length !== selectedPlots.length) {
+        setSelectedPlots(remaining);
+        setSelectedPremiumHeads(buildCombinedPremiumHeads(remaining));
         setForm((f) => ({
           ...f,
-          plotId: '',
+          plotId: remaining[0]?._id || '',
+          plotIds: remaining.map((item) => item._id),
           projectId: projId,
           projectName: projects.find((prj) => String(prj._id) === String(projId))?.name || '',
         }));
@@ -447,7 +480,8 @@ export default function PlotBooking() {
 
       const payload = {
         customerId: selectedCustomer._id,
-        plotId: selectedPlot._id,
+        plotId: selectedPlots[0]?._id || selectedPlot._id,
+        plotIds: selectedPlots.length > 0 ? selectedPlots.map((p) => p._id) : [selectedPlot._id],
         projectId: form.projectId || selectedPlot.projectId?._id || selectedPlot.projectId || null,
         projectName: form.projectName || selectedPlot.projectName || '',
         bookingType: form.bookingType || 'BOOKING',
@@ -579,6 +613,7 @@ export default function PlotBooking() {
               nextStep={nextStep}
               prevStep={prevStep}
               selectedPlot={selectedPlot}
+              selectedPlots={selectedPlots}
               plots={plots}
               seriesList={seriesList}
               projects={projects}

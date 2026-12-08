@@ -373,16 +373,22 @@ class PlotInventoryService {
 
     if (bookedPlotIds.length > 0) {
       const activeBookings = await PlotBooking.find({
-        plotId: { $in: bookedPlotIds },
+        $or: [
+          { plotId: { $in: bookedPlotIds } },
+          { plotIds: { $in: bookedPlotIds } },
+        ],
         status: { $ne: 'CANCELLED' },
       })
-        .select('bookingNumber customerName customerMobile sponsorName landSourcing status bookingDate plotId')
+        .select('bookingNumber customerName customerMobile sponsorName landSourcing status bookingDate plotId plotIds')
         .populate('customerId', 'name mobile customerId customerCode')
         .lean();
 
       const bookingMap = new Map();
       for (const b of activeBookings) {
-        bookingMap.set(String(b.plotId), b);
+        const allIds = Array.isArray(b.plotIds) && b.plotIds.length > 0 ? b.plotIds : [b.plotId];
+        for (const pid of allIds) {
+          if (pid) bookingMap.set(String(pid), b);
+        }
       }
 
       const orphanedPlotIds = [];

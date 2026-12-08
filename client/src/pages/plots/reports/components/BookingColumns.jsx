@@ -1,6 +1,7 @@
 import React from 'react';
 import { Eye, BookOpen, Receipt, Printer, ScrollText, Edit3, History, Calculator, Trash2 } from 'lucide-react';
 import { toast } from '@/utils/toast';
+import { getBookingPlotNumbers, getBookingPlotArea } from '@/utils/plotBookingHelpers';
 
 export const getBookingColumns = ({
   navigate,
@@ -39,7 +40,7 @@ export const getBookingColumns = ({
       <div className="flex flex-col gap-1 py-1">
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="text-xs font-bold text-slate-800">
-            {row.plotId?.plotNumber || 'N/A'}
+            {getBookingPlotNumbers(row)}
           </span>
           {row.scheme && (
             <span className="text-[9px] uppercase font-bold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
@@ -82,7 +83,7 @@ export const getBookingColumns = ({
     name: 'Net Value',
     selector: (row) => Math.max(0, Number(row.plotValue || 0) - Number(row.discount || 0)),
     cell: (row) => {
-      const area = row.plotId?.plotSize || row.plotId?.area || row.plotId?.areaSqFt || 0;
+      const area = getBookingPlotArea(row);
       const netValue = Math.max(0, Number(row.plotValue || 0) - Number(row.discount || 0));
       return (
         <div className="flex flex-col leading-tight py-1">

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Eye, Receipt, Edit3 } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import { getBookingPlotNumbers } from '@/utils/plotBookingHelpers';
 
 export const getDueColumns = ({ navigate }) => [
   {
@@ -29,7 +30,7 @@ export const getDueColumns = ({ navigate }) => [
       <div className="flex flex-col gap-1 py-1">
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="text-xs font-bold text-slate-800">
-            {row.plotId?.plotNumber || 'N/A'}
+            {getBookingPlotNumbers(row)}
           </span>
           {row.scheme && (
             <span className="text-[9px] uppercase font-bold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">

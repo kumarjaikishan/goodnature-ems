@@ -7,6 +7,7 @@ export const StepPlot = ({
   prevStep,
   nextStep,
   selectedPlot,
+  selectedPlots = [],
   seriesList = [],
   plots = [],
   projects = [],
@@ -67,12 +68,12 @@ export const StepPlot = ({
     <div className="flex flex-col gap-6">
       {/* Top Header & Navigation */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-3 gap-2">
-        <div className="flex items-center gap-2">
-          <h3 className="text-base font-bold text-slate-800">2. Select Plot</h3>
+        <div className="flex items-center gap-2 flex-wrap">
+          <h3 className="text-base font-bold text-slate-800">2. Select Plot(s)</h3>
           {selectedPlot && (
             <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full flex items-center gap-1.5">
               <CheckCircle2 size={13} className="text-emerald-700" />
-              Selected: Plot #{selectedPlot.plotNumber} {selectedPlot.projectName ? `(${selectedPlot.projectName})` : ''}
+              Selected ({selectedPlots.length || 1}): Plot #{selectedPlot.plotNumber} {selectedPlot.projectName ? `(${selectedPlot.projectName})` : ''}
             </span>
           )}
         </div>
@@ -182,7 +183,10 @@ export const StepPlot = ({
                     {seriesPlots.length > 0 ? (
                       <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2">
                         {seriesPlots.map((plot) => {
-                          const isSelected = selectedPlot?._id === plot._id || form?.plotId === plot._id;
+                          const isSelected =
+                            selectedPlots.some((sp) => sp._id === plot._id) ||
+                            selectedPlot?._id === plot._id ||
+                            form?.plotId === plot._id;
                           const isAvail = plot.status === 'AVAILABLE';
                           const isHold = plot.status === 'HOLD';
 
