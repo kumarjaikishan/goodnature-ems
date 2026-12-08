@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { apiClient } from '../../../utils/apiClient';
 import DataTable from '@/components/common/DataTable';
 import DateInput from '@/components/ui/DateInput';
@@ -22,10 +22,14 @@ const LedgerDetailPage = () => {
     const { id: ledgerId } = useParams();
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
+    const location = useLocation();
+    const fallbackSponsorEntries = location.state?.sponsorEntries || null;
     const [loading, setLoading] = useState(false);
     const [payModalOpen, setPayModalOpen] = useState(false);
 
-    const { employee } = useSelector((state) => state.user);
+    const userState = useSelector((state) => state.user);
+    const { employee } = userState || {};
+    const loggedInUserId = userState?.profile?.id || userState?.profile?._id || userState?.id || userState?._id || employee?.id || employee?._id;
 
     const ledgerName = searchParams.get('name') || 'Account Ledger';
     const profile = decodeURIComponent(searchParams.get("profileimage") || '');
@@ -102,6 +106,26 @@ const LedgerDetailPage = () => {
             setEntries(data.entries || []);
         } catch (err) {
             console.error('Error fetching entries:', err);
+            if (Array.isArray(fallbackSponsorEntries)) {
+                setEntries(fallbackSponsorEntries);
+            } else if (['branch_partner', 'partner', 'associate'].includes(ledgerType)) {
+                try {
+                    const targetSponsorId = loggedInUserId || ledgerId;
+                    const spRes = await apiClient({ url: `plots/sponsors/${targetSponsorId}/ledger` });
+                    const mapped = (spRes.data?.transactions || []).map((tx, idx) => ({
+                        _id: tx.id || tx._id || `tx-${idx}`,
+                        date: tx.date,
+                        particular: tx.particular || tx.description || tx.roleLabel || 'Commission Entry',
+                        credit: Number(tx.credit || 0),
+                        debit: Number(tx.debit || 0),
+                        balance: Number(tx.balance || 0),
+                        entryType: tx.category === 'COMMISSION_FIXED' || tx.category === 'INCENTIVE' ? 'AUTO_COMMISSION' : tx.type,
+                    }));
+                    setEntries(mapped);
+                } catch (spErr) {
+                    console.error('Fallback sponsor ledger fetch failed:', spErr);
+                }
+            }
         } finally {
             setLoading(false);
         }
