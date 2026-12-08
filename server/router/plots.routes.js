@@ -181,7 +181,12 @@ router.post('/bookings/:id/generate-agreement', (req, res, next) => {
 }, ctrl.generateBookingAgreement);
 router.put('/bookings/:id/approve', checkPermission('plot_booking', 3), ctrl.approveBooking);
 router.put('/bookings/:id/reject', checkPermission('plot_booking', 3), ctrl.rejectBooking);
-router.delete('/bookings/:id', checkPermission('plot_booking', 4), ctrl.deleteBooking);
+router.delete('/bookings/:id', (req, res, next) => {
+  if (req.user?.role !== 'superadmin') {
+    return res.status(403).json({ success: false, message: 'Access denied: Only Superadmin can delete bookings' });
+  }
+  next();
+}, ctrl.deleteBooking);
 
 // ── Installments & Collections ("take collection") ──
 router.get('/bookings/:bookingId/installments', (req, res, next) => {

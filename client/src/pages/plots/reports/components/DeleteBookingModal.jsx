@@ -16,23 +16,21 @@ const DeleteBookingModal = ({ bookingToDelete, onClose, onConfirm, deletingId })
       open={Boolean(bookingToDelete)}
       onClose={onClose}
       size="md"
-      title={hasCollections ? 'Cannot Delete Booking' : 'Delete Plot Booking?'}
+      title="Delete Plot Booking?"
       subtitle={`Booking #${bookingToDelete.bookingNumber}`}
       footer={
         <>
           <Button variant="secondary" size="sm" onClick={onClose}>
-            {hasCollections ? 'Close' : 'Cancel'}
+            Cancel
           </Button>
-          {!hasCollections && (
-            <Button
-              variant="danger"
-              size="sm"
-              loading={deletingId === bookingToDelete._id}
-              onClick={onConfirm}
-            >
-              Yes, Delete Booking
-            </Button>
-          )}
+          <Button
+            variant="danger"
+            size="sm"
+            loading={deletingId === bookingToDelete._id}
+            onClick={onConfirm}
+          >
+            Yes, Delete Booking
+          </Button>
         </>
       }
     >
@@ -66,12 +64,13 @@ const DeleteBookingModal = ({ bookingToDelete, onClose, onConfirm, deletingId })
           </div>
         </div>
 
-        {/* Message based on collection existence */}
+        {/* Warning / Confirmation message */}
         {hasCollections ? (
-          <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 leading-relaxed font-medium">
-            <strong>Notice:</strong> ₹{paidAmt.toLocaleString('en-IN')} has already been collected for this booking. You
-            cannot delete a booking with existing collections. Please reverse or delete all receipts from the{' '}
-            <strong>Collections</strong> page first.
+          <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 leading-relaxed font-medium">
+            <strong>Superadmin Full Reversal Warning:</strong> ₹{paidAmt.toLocaleString('en-IN')} has been collected on
+            this booking. Deleting it will permanently remove all DP/EMI receipts, reverse all cash/bank and sponsor
+            commission ledger entries, restore linked land stock, and mark plot{' '}
+            <strong>{bookingToDelete.plotId?.plotNumber}</strong> as <strong>AVAILABLE</strong>.
           </div>
         ) : (
           <p className="text-xs text-slate-600 leading-relaxed">

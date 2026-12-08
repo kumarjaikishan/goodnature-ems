@@ -607,8 +607,11 @@ const generateBookingAgreement = async (req, res, next) => {
 
 const deleteBooking = async (req, res, next) => {
   try {
+    if (req.user?.role !== 'superadmin') {
+      return res.status(403).json({ success: false, message: 'Access denied: Only Superadmin can delete bookings' });
+    }
     await plotsService.deleteBooking(req.params.id, req.user?._id || req.user?.id || null);
-    ApiResponse.success(res, null, 'Booking deleted successfully');
+    ApiResponse.success(res, null, 'Booking deleted and all linked records reversed successfully');
   } catch (error) {
     next(error);
   }

@@ -15,6 +15,7 @@ const PlotBookingRevision = require('../../models/PlotBookingRevision');
 const KisanLandAgreement = require('../../models/KisanLandAgreement');
 const LandStockLedger = require('../../models/LandStockLedger');
 const Voucher = require('../../models/voucher');
+const Entry = require('../../models/entry');
 const PlotAuditLog = require('../../models/PlotAuditLog');
 const ApiError = require('../../utils/apiError');
 const Branch = require('../../models/branch');
@@ -2717,14 +2718,46 @@ class PlotBookingService {
       const booking = await PlotBooking.findById(id).session(session);
       if (!booking) throw ApiError.notFound('Booking not found');
 
-      const receiptsCount = await PlotReceipt.countDocuments({ bookingId: id }).session(session);
-      const paymentsCount = await PlotPayment.countDocuments({ bookingId: id }).session(session);
-
-      if (receiptsCount > 0 || paymentsCount > 0) {
+      // Guard: prevent deleting if any commission is already locked in a Monthly Payout Closing
+      const lockedCommission = await PlotSponsorCommission.findOne({
+        bookingId: id,
+        $or: [{ closingId: { $ne: null } }, { extraClosingId: { $ne: null } }],
+      }).session(session);
+      if (lockedCommission) {
         throw ApiError.badRequest(
-          `Cannot delete booking #${booking.bookingNumber}. There are ${receiptsCount || paymentsCount} collection receipt(s) recorded against this booking. Please delete or reverse all collections first before deleting the booking.`
+          `Cannot delete booking #${booking.bookingNumber}: One or more commissions are already locked in a Monthly Payout Closing.`
         );
       }
+
+      // 1. Reverse all receipts, payments, commissions, and their ledger entries (cash/bank/sponsor/branch)
+      const receipts = await PlotReceipt.find({ bookingId: id }).select('_id').session(session);
+      const receiptIds = receipts.map((r) => r._id);
+
+      const commissions = await PlotSponsorCommission.find({ bookingId: id }).select('_id ledgerEntryId').session(session);
+      const entryIdsToDelete = new Set();
+      for (const c of commissions) {
+        if (c.ledgerEntryId) entryIdsToDelete.add(String(c.ledgerEntryId));
+      }
+
+      if (receiptIds.length > 0) {
+        const receiptEntries = await Entry.find({
+          source: { $in: ['commission_fixed', 'commission_branch', 'receipt'] },
+          referenceId: { $in: receiptIds },
+        })
+          .select('_id')
+          .session(session);
+        for (const e of receiptEntries) {
+          entryIdsToDelete.add(String(e._id));
+        }
+      }
+
+      for (const entryId of entryIdsToDelete) {
+        await accountingService.deleteLedgerEntry(entryId, session);
+      }
+
+      const deletedPayments = await PlotPayment.deleteMany({ bookingId: id }).session(session);
+      const deletedReceipts = await PlotReceipt.deleteMany({ bookingId: id }).session(session);
+      const deletedCommissions = await PlotSponsorCommission.deleteMany({ bookingId: id }).session(session);
 
       if (Array.isArray(booking.landSourcing) && booking.landSourcing.length > 0) {
         for (const src of booking.landSourcing) {
@@ -2787,7 +2820,14 @@ class PlotBookingService {
         modelName: 'PlotBooking',
         documentId: id,
         userId,
-        details: { bookingNumber: booking.bookingNumber, plotId: booking.plotId },
+        details: {
+          bookingNumber: booking.bookingNumber,
+          plotId: booking.plotId,
+          reversedReceipts: deletedReceipts.deletedCount || 0,
+          reversedPayments: deletedPayments.deletedCount || 0,
+          reversedCommissions: deletedCommissions.deletedCount || 0,
+          reversedLedgerEntries: entryIdsToDelete.size,
+        },
       }).save({ session });
 
       await session.commitTransaction();

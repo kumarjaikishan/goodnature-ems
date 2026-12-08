@@ -3,6 +3,7 @@ import api from '../../../api/axios';
 import { toast } from '../../../utils/toast';
 import { confirmDialog } from '../../../utils/confirmDialog';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import DataTable from '@/components/common/DataTable';
 import PageLoader from '../../../components/common/PageLoader';
 import Modalbox from '../../../components/custommodal/Modalbox';
@@ -22,11 +23,13 @@ import ReportFilterBar from './components/ReportFilterBar';
 const PlotReports = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const user = useSelector((state) => state.user);
+  const isSuperAdmin = (user?.profile?.role || user?.role) === 'superadmin';
   const isReportsPage = location.pathname.includes('/reports');
 
   const canCreate = usePermission('plot_booking', 2);
   const canUpdate = usePermission('plot_booking', 3);
-  const canDelete = usePermission('plot_booking', 4);
+  const canDelete = isSuperAdmin;
 
   const [activeTab, setActiveTab] = useState(isReportsPage ? 'dues' : 'bookings');
   const [duePage, setDuePage] = useState(1);
@@ -152,24 +155,13 @@ const PlotReports = () => {
   };
 
   const handleConfirmDeleteBooking = async () => {
-    if (!bookingToDelete) return;
+    if (!bookingToDelete || !isSuperAdmin) return;
     const bookingId = bookingToDelete._id;
-    const paidAmt = (bookingToDelete.plotValue || 0) - (bookingToDelete.discount || 0) - (bookingToDelete.remainingAmount || 0);
-
-    if (paidAmt > 0) {
-      toast.error(
-        `Cannot delete Booking #${bookingToDelete.bookingNumber || ''} because ₹${paidAmt.toLocaleString(
-          'en-IN'
-        )} has already been collected. Please reverse or delete all collections from the Collections tab first.`
-      );
-      setBookingToDelete(null);
-      return;
-    }
 
     setDeletingId(bookingId);
     try {
       await api.delete(`/plots/bookings/${bookingId}`);
-      toast.success('Booking deleted successfully and plot restored to Available');
+      toast.success('Booking deleted and all linked collections, commissions, and stock reversed');
       setBookingToDelete(null);
       fetchReport(activeTab);
     } catch (error) {
