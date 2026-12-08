@@ -102,25 +102,24 @@ const InstallmentCollection = ({ type, initialView }) => {
     const payDate = dateStr ? new Date(dateStr) : new Date();
     const d2 = new Date(payDate.getFullYear(), payDate.getMonth(), payDate.getDate());
 
-    const rate = (Number(fineDailyPercent) || (24 / 365)) / 100;
+    const rate = (Number(fineDailyPercent ?? lateFineDailyPercent) || (24 / 365)) / 100;
 
     let newlyAccruedFine = 0;
+    const due = new Date(inst.dueDate);
+    const dDue = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+    const daysPastDue = Math.floor((d2 - dDue) / (1000 * 60 * 60 * 24));
+
     if (!inst.paidDate || !inst.paidAmount) {
       // First collection: calculate from dueDate with grace period
-      const due = new Date(inst.dueDate);
-      const d1 = new Date(due.getFullYear(), due.getMonth(), due.getDate());
-      const diffTime = d2 - d1;
-      const diffDays = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
-
-      if (diffDays > resolvedGrace) {
-        newlyAccruedFine = Math.round(principal * rate * diffDays);
+      if (daysPastDue > resolvedGrace) {
+        newlyAccruedFine = Math.round(principal * rate * daysPastDue);
       }
-    } else {
-      // Subsequent collection on partially paid installment: calculate incremental fine since last payment date
+    } else if (daysPastDue > resolvedGrace) {
+      // Subsequent collection on partially paid installment: accrue only after dueDate + gracePeriod, from max(lastPaid, dueDate)
       const lastPaid = new Date(inst.paidDate);
-      const d1 = new Date(lastPaid.getFullYear(), lastPaid.getMonth(), lastPaid.getDate());
-      const diffTime = d2 - d1;
-      const diffDays = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
+      const dLastPaid = new Date(lastPaid.getFullYear(), lastPaid.getMonth(), lastPaid.getDate());
+      const d1 = dLastPaid > dDue ? dLastPaid : dDue;
+      const diffDays = Math.max(0, Math.floor((d2 - d1) / (1000 * 60 * 60 * 24)));
 
       if (diffDays > 0) {
         newlyAccruedFine = Math.round(principal * rate * diffDays);
@@ -143,20 +142,18 @@ const InstallmentCollection = ({ type, initialView }) => {
     const payDate = dateStr ? new Date(dateStr) : new Date();
     const d2 = new Date(payDate.getFullYear(), payDate.getMonth(), payDate.getDate());
 
+    const due = new Date(inst.dueDate);
+    const dDue = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+    const daysPastDue = Math.floor((d2 - dDue) / (1000 * 60 * 60 * 24));
+    if (daysPastDue <= resolvedGrace) return 0;
+
     if (!inst.paidDate || !inst.paidAmount) {
-      const due = new Date(inst.dueDate);
-      const d1 = new Date(due.getFullYear(), due.getMonth(), due.getDate());
-      const diffTime = d2 - d1;
-      const diffDays = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
-      if (diffDays > resolvedGrace) {
-        return diffDays;
-      }
-      return 0;
+      return daysPastDue;
     } else {
       const lastPaid = new Date(inst.paidDate);
-      const d1 = new Date(lastPaid.getFullYear(), lastPaid.getMonth(), lastPaid.getDate());
-      const diffTime = d2 - d1;
-      const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+      const dLastPaid = new Date(lastPaid.getFullYear(), lastPaid.getMonth(), lastPaid.getDate());
+      const d1 = dLastPaid > dDue ? dLastPaid : dDue;
+      const diffDays = Math.floor((d2 - d1) / (1000 * 60 * 60 * 24));
       return Math.max(0, diffDays);
     }
   };

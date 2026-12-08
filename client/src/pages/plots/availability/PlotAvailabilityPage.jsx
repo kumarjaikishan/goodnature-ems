@@ -52,6 +52,15 @@ const STATUS_CONFIG = {
   },
 };
 
+const getPlotSourceLabel = (plot) => {
+  const firstSrc = plot?.activeBooking?.landSourcing?.[0];
+  if (!firstSrc) return null;
+  if (firstSrc.sourceType === 'REGISTRY_DEED') {
+    return firstSrc.deedNumber ? `Deed #${firstSrc.deedNumber}` : null;
+  }
+  return firstSrc.agreementNumber ? `Agr #${firstSrc.agreementNumber}` : null;
+};
+
 const PlotAvailabilityPage = () => {
   const [loading, setLoading] = useState(true);
   const [projects, setProjects] = useState([]);
@@ -150,7 +159,8 @@ const PlotAvailabilityPage = () => {
         const q = searchQuery.toLowerCase().trim();
         const pNum = (plot.plotNumber || '').toLowerCase();
         const size = String(plot.plotSize || '');
-        if (!pNum.includes(q) && !size.includes(q)) return false;
+        const srcLabel = (getPlotSourceLabel(plot) || '').toLowerCase();
+        if (!pNum.includes(q) && !size.includes(q) && !srcLabel.includes(q)) return false;
       }
 
       return true;
@@ -412,6 +422,7 @@ const PlotAvailabilityPage = () => {
                 {sPlots.map((plot) => {
                   const cfg = STATUS_CONFIG[plot.status] || STATUS_CONFIG.AVAILABLE;
                   const hasCorner = plot.plotType === 'CORNER';
+                  const srcLabel = getPlotSourceLabel(plot);
 
                   return (
                     <div
@@ -431,11 +442,16 @@ const PlotAvailabilityPage = () => {
                         )}
                       </div>
 
-                      {/* Middle: Size */}
-                      <div className="my-0.5 leading-tight">
-                        <span className="text-[11px] text-slate-500 font-medium">
+                      {/* Middle: Size & Agreement No */}
+                      <div className="my-0.5 leading-tight space-y-0.5">
+                        <span className="text-[11px] text-slate-500 font-medium block">
                           {plot.plotSize || s.plotArea} sqft
                         </span>
+                        {srcLabel && (
+                          <span className="inline-block text-[10px] font-bold px-1.5 py-0.2 rounded bg-white/90 border border-teal-300 text-teal-900 truncate max-w-full">
+                            {srcLabel}
+                          </span>
+                        )}
                       </div>
 
                       {/* Bottom: Minimal Status Pill */}
@@ -469,6 +485,7 @@ const PlotAvailabilityPage = () => {
               {groupedSeriesPlots.standalonePlots.map((plot) => {
                 const cfg = STATUS_CONFIG[plot.status] || STATUS_CONFIG.AVAILABLE;
                 const hasCorner = plot.plotType === 'CORNER';
+                const srcLabel = getPlotSourceLabel(plot);
 
                 return (
                   <div
@@ -487,10 +504,15 @@ const PlotAvailabilityPage = () => {
                       )}
                     </div>
 
-                    <div className="my-0.5 leading-tight">
-                      <span className="text-[11px] text-slate-500 font-medium">
+                    <div className="my-0.5 leading-tight space-y-0.5">
+                      <span className="text-[11px] text-slate-500 font-medium block">
                         {plot.plotSize} sqft
                       </span>
+                      {srcLabel && (
+                        <span className="inline-block text-[10px] font-bold px-1.5 py-0.2 rounded bg-white/90 border border-teal-300 text-teal-900 truncate max-w-full">
+                          {srcLabel}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between border-t border-slate-100 pt-0.5 mt-0.5">
@@ -576,6 +598,17 @@ const PlotAvailabilityPage = () => {
                   {inspectPlot.plotType || 'NORMAL'}
                 </span>
               </div>
+
+              {getPlotSourceLabel(inspectPlot) && (
+                <div className="col-span-2 p-3 bg-teal-50/60 border border-teal-200 rounded-lg flex items-center justify-between">
+                  <span className="text-[10px] text-teal-700 font-bold uppercase">
+                    Linked Agreement / Deed
+                  </span>
+                  <span className="text-xs font-bold font-mono text-teal-900">
+                    {getPlotSourceLabel(inspectPlot)}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Dimensions (N/S/E/W) */}

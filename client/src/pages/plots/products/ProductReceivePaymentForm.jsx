@@ -135,8 +135,16 @@ const ProductReceivePaymentForm = ({ onBack, onSuccess, preselectedBookingId, mo
 
         const rData = rateRes.data?.data || {};
         const emiGrace = rData.emiGracePeriodDays ?? rData.lateFineGraceDays ?? 15;
+        const freq = rData.lateFineFrequency || 'YEARLY';
         const rate = rData.lateFineRate !== undefined && rData.lateFineRate !== null ? Number(rData.lateFineRate) : 24;
-        const dailyPercent = rData.lateFineDailyPercent ?? (rate / 365);
+        let dailyPercent = rData.lateFineDailyPercent;
+        if (rData.lateFineRate !== undefined && rData.lateFineRate !== null) {
+          if (freq === 'YEARLY') dailyPercent = rate / 365;
+          else if (freq === 'MONTHLY') dailyPercent = rate / 30;
+          else dailyPercent = rate;
+        } else if (dailyPercent === undefined || dailyPercent === null) {
+          dailyPercent = 24 / 365;
+        }
 
         setRateConfig({
           emiGracePeriod: emiGrace,
@@ -208,20 +216,19 @@ const ProductReceivePaymentForm = ({ onBack, onSuccess, preselectedBookingId, mo
     const d2 = new Date(payDate.getFullYear(), payDate.getMonth(), payDate.getDate());
 
     let newlyAccrued = 0;
-    if (!ins.paidDate || !ins.paidAmount) {
-      const due = new Date(ins.dueDate);
-      const d1 = new Date(due.getFullYear(), due.getMonth(), due.getDate());
-      const diffTime = d2 - d1;
-      const diffDays = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
+    const due = new Date(ins.dueDate);
+    const dDue = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+    const daysPastDue = Math.floor((d2 - dDue) / (1000 * 60 * 60 * 24));
 
-      if (diffDays > emiGracePeriod) {
-        newlyAccrued = Math.round(principal * dailyRateMultiplier * diffDays);
+    if (!ins.paidDate || !ins.paidAmount) {
+      if (daysPastDue > emiGracePeriod) {
+        newlyAccrued = Math.round(principal * dailyRateMultiplier * daysPastDue);
       }
-    } else {
+    } else if (daysPastDue > emiGracePeriod) {
       const lastPaid = new Date(ins.paidDate);
-      const d1 = new Date(lastPaid.getFullYear(), lastPaid.getMonth(), lastPaid.getDate());
-      const diffTime = d2 - d1;
-      const diffDays = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
+      const dLastPaid = new Date(lastPaid.getFullYear(), lastPaid.getMonth(), lastPaid.getDate());
+      const d1 = dLastPaid > dDue ? dLastPaid : dDue;
+      const diffDays = Math.max(0, Math.floor((d2 - d1) / (1000 * 60 * 60 * 24)));
 
       if (diffDays > 0) {
         newlyAccrued = Math.round(principal * dailyRateMultiplier * diffDays);
@@ -239,17 +246,18 @@ const ProductReceivePaymentForm = ({ onBack, onSuccess, preselectedBookingId, mo
     const payDate = targetDateStr ? new Date(targetDateStr) : new Date();
     const d2 = new Date(payDate.getFullYear(), payDate.getMonth(), payDate.getDate());
 
+    const due = new Date(ins.dueDate);
+    const dDue = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+    const daysPastDue = Math.floor((d2 - dDue) / (1000 * 60 * 60 * 24));
+    if (daysPastDue <= emiGracePeriod) return 0;
+
     if (!ins.paidDate || !ins.paidAmount) {
-      const due = new Date(ins.dueDate);
-      const d1 = new Date(due.getFullYear(), due.getMonth(), due.getDate());
-      const diffTime = d2 - d1;
-      const diffDays = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
-      return diffDays > emiGracePeriod ? diffDays : 0;
+      return daysPastDue;
     } else {
       const lastPaid = new Date(ins.paidDate);
-      const d1 = new Date(lastPaid.getFullYear(), lastPaid.getMonth(), lastPaid.getDate());
-      const diffTime = d2 - d1;
-      const diffDays = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
+      const dLastPaid = new Date(lastPaid.getFullYear(), lastPaid.getMonth(), lastPaid.getDate());
+      const d1 = dLastPaid > dDue ? dLastPaid : dDue;
+      const diffDays = Math.floor((d2 - d1) / (1000 * 60 * 60 * 24));
       return Math.max(0, diffDays);
     }
   };

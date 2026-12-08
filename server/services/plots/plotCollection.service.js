@@ -238,25 +238,22 @@ class PlotCollectionService {
         if (inst.dueDate) {
           const effectiveGrace = (inst.installmentNumber === 0 || booking.scheme === 'FULL_PAYMENT') ? dpGracePeriod : emiGracePeriod;
           const unpaidPrincipal = Math.max(0, inst.dueAmount - (inst.paidAmount || 0));
+          const due = new Date(inst.dueDate);
+          const dDue = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+          const d2 = new Date(paymentDate.getFullYear(), paymentDate.getMonth(), paymentDate.getDate());
+          const daysPastDue = Math.floor((d2 - dDue) / (1000 * 60 * 60 * 24));
 
           if (!inst.paidDate) {
             // First payment on this installment: calculate fine from dueDate (subject to grace period)
-            const due = new Date(inst.dueDate);
-            const d1 = new Date(due.getFullYear(), due.getMonth(), due.getDate());
-            const d2 = new Date(paymentDate.getFullYear(), paymentDate.getMonth(), paymentDate.getDate());
-            const diffTime = d2 - d1;
-            const diffDays = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
-
-            if (diffDays > effectiveGrace) {
-              newlyAccruedFine = Math.round(unpaidPrincipal * dailyRateMultiplier * diffDays);
+            if (daysPastDue > effectiveGrace) {
+              newlyAccruedFine = Math.round(unpaidPrincipal * dailyRateMultiplier * daysPastDue);
             }
-          } else {
-            // Subsequent partial payment on this installment: calculate incremental fine since last payment date
+          } else if (daysPastDue > effectiveGrace) {
+            // Subsequent partial payment: accrue only after dueDate + gracePeriod, from max(lastPaid, dueDate)
             const lastPaid = new Date(inst.paidDate);
-            const d1 = new Date(lastPaid.getFullYear(), lastPaid.getMonth(), lastPaid.getDate());
-            const d2 = new Date(paymentDate.getFullYear(), paymentDate.getMonth(), paymentDate.getDate());
-            const diffTime = d2 - d1;
-            const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+            const dLastPaid = new Date(lastPaid.getFullYear(), lastPaid.getMonth(), lastPaid.getDate());
+            const d1 = dLastPaid > dDue ? dLastPaid : dDue;
+            const diffDays = Math.floor((d2 - d1) / (1000 * 60 * 60 * 24));
 
             if (diffDays > 0) {
               newlyAccruedFine = Math.round(unpaidPrincipal * dailyRateMultiplier * diffDays);
@@ -586,18 +583,27 @@ class PlotCollectionService {
       if (isDownpaymentCollection && dpInst && booking.scheme !== 'FULL_PAYMENT') {
         const unpaidDpPrincipal = Math.max(0, dpInst.dueAmount - (dpInst.paidAmount || 0));
 
-        let calculatedDpFine = 0;
+        let newlyAccruedDpFine = 0;
         if (dpInst.dueDate) {
           const due = new Date(dpInst.dueDate);
-          const d1 = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+          const dDue = new Date(due.getFullYear(), due.getMonth(), due.getDate());
           const d2 = new Date(paymentDate.getFullYear(), paymentDate.getMonth(), paymentDate.getDate());
-          const diffTime = d2 - d1;
-          const diffDays = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
-          if (diffDays > dpGracePeriod) {
-            calculatedDpFine = Math.round(unpaidDpPrincipal * dailyRateMultiplier * diffDays);
+          const daysPastDue = Math.floor((d2 - dDue) / (1000 * 60 * 60 * 24));
+          if (daysPastDue > dpGracePeriod) {
+            if (!dpInst.paidDate || !dpInst.paidAmount) {
+              newlyAccruedDpFine = Math.round(unpaidDpPrincipal * dailyRateMultiplier * daysPastDue);
+            } else {
+              const lastPaid = new Date(dpInst.paidDate);
+              const dLastPaid = new Date(lastPaid.getFullYear(), lastPaid.getMonth(), lastPaid.getDate());
+              const d1 = dLastPaid > dDue ? dLastPaid : dDue;
+              const diffDays = Math.max(0, Math.floor((d2 - d1) / (1000 * 60 * 60 * 24)));
+              if (diffDays > 0) {
+                newlyAccruedDpFine = Math.round(unpaidDpPrincipal * dailyRateMultiplier * diffDays);
+              }
+            }
           }
         }
-        const effectiveDpFine = Math.max(dpInst.lateFine || 0, calculatedDpFine);
+        const effectiveDpFine = (dpInst.lateFine || 0) + newlyAccruedDpFine;
         const unpaidDpFine = Math.max(0, effectiveDpFine - (dpInst.lateFinePaid || 0) - (dpInst.lateFineRebate || 0));
         const netDpFine = Math.max(0, unpaidDpFine - Number(lateFineRebate || 0));
         const maxDpAllowed = unpaidDpPrincipal + netDpFine;
@@ -628,22 +634,31 @@ class PlotCollectionService {
         }
 
         // Calculate late fine (applicable to both downpayment and EMIs when past due + grace period)
-        let calculatedFine = 0;
+        let newlyAccruedFine = 0;
         if (installment.dueDate) {
           const due = new Date(installment.dueDate);
-          const d1 = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+          const dDue = new Date(due.getFullYear(), due.getMonth(), due.getDate());
           const d2 = new Date(paymentDate.getFullYear(), paymentDate.getMonth(), paymentDate.getDate());
-          const diffTime = d2 - d1;
-          const diffDays = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
+          const daysPastDue = Math.floor((d2 - dDue) / (1000 * 60 * 60 * 24));
 
           const effectiveGrace = (installment.installmentNumber === 0 || booking.scheme === 'FULL_PAYMENT') ? dpGracePeriod : emiGracePeriod;
 
-          if (diffDays > effectiveGrace) {
+          if (daysPastDue > effectiveGrace) {
             const unpaidPrincipal = Math.max(0, installment.dueAmount - (installment.paidAmount || 0));
-            calculatedFine = Math.round(unpaidPrincipal * dailyRateMultiplier * diffDays);
+            if (!installment.paidDate || !installment.paidAmount) {
+              newlyAccruedFine = Math.round(unpaidPrincipal * dailyRateMultiplier * daysPastDue);
+            } else {
+              const lastPaid = new Date(installment.paidDate);
+              const dLastPaid = new Date(lastPaid.getFullYear(), lastPaid.getMonth(), lastPaid.getDate());
+              const d1 = dLastPaid > dDue ? dLastPaid : dDue;
+              const diffDays = Math.max(0, Math.floor((d2 - d1) / (1000 * 60 * 60 * 24)));
+              if (diffDays > 0) {
+                newlyAccruedFine = Math.round(unpaidPrincipal * dailyRateMultiplier * diffDays);
+              }
+            }
           }
         }
-        const effectiveFine = Math.max(installment.lateFine || 0, calculatedFine);
+        const effectiveFine = (installment.lateFine || 0) + newlyAccruedFine;
         installment.lateFine = effectiveFine;
 
         // 1. Distribute rebate first to the unpaid fine
