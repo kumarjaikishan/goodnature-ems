@@ -173,7 +173,10 @@ export const getBookingColumns = ({
   {
     name: 'Actions',
     minWidth: '150px',
-    cell: (b) => (
+    cell: (b) => {
+      const isPending = b.status === 'PENDING';
+      const isInactive = ['PENDING', 'REJECTED', 'CANCELLED'].includes(b.status);
+      return (
       <div className="flex flex-col gap-1.5 py-1.5 w-fit">
         {/* Row 1: 4 action buttons */}
         <div className="flex items-center gap-1.5">
@@ -188,38 +191,56 @@ export const getBookingColumns = ({
 
           {/* 2. View Booking Financial Ledger Page */}
           <button
-            onClick={() => navigate(`/dashboard/plots/booking/${b._id}/ledger`)}
-            title="View Booking Financial Ledger & Statement"
-            className="w-7 h-7 flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg transition cursor-pointer border border-emerald-200 shadow-2xs hover:border-emerald-400"
+            onClick={() => !isPending && navigate(`/dashboard/plots/booking/${b._id}/ledger`)}
+            disabled={isPending}
+            title={isPending ? 'Ledger available after booking is approved' : 'View Booking Financial Ledger & Statement'}
+            className={`w-7 h-7 flex items-center justify-center rounded-lg transition border shadow-2xs ${
+              isPending
+                ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed opacity-60'
+                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 cursor-pointer border-emerald-200 hover:border-emerald-400'
+            }`}
           >
             <BookOpen size={14} />
           </button>
 
-          {/* 3. Settlement & Interest Calculator (Hidden when cancelled) */}
-          {b.status !== 'CANCELLED' && (
-            <button
-              onClick={() => navigate(`/dashboard/plots/interest-calculator?bookingId=${b._id}&bookingNumber=${b.bookingNumber}`)}
-              title="Plot Refund, Return & Settlement Calculator"
-              className="w-7 h-7 flex items-center justify-center bg-teal-50 hover:bg-teal-100 text-teal-800 rounded-lg transition cursor-pointer border border-teal-200 shadow-2xs hover:border-teal-400"
-            >
-              <Calculator size={14} />
-            </button>
-          )}
+          {/* 3. Settlement & Interest Calculator (Disabled when pending/rejected/cancelled) */}
+          <button
+            onClick={() => !isInactive && navigate(`/dashboard/plots/interest-calculator?bookingId=${b._id}&bookingNumber=${b.bookingNumber}`)}
+            disabled={isInactive}
+            title={isInactive ? `Calculator unavailable (${b.status})` : 'Plot Refund, Return & Settlement Calculator'}
+            className={`w-7 h-7 flex items-center justify-center rounded-lg transition border shadow-2xs ${
+              isInactive
+                ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed opacity-60'
+                : 'bg-teal-50 hover:bg-teal-100 text-teal-800 cursor-pointer border-teal-200 hover:border-teal-400'
+            }`}
+          >
+            <Calculator size={14} />
+          </button>
 
           {/* 4. Print Booking Receipt (or Certificate) */}
           {b.receiptId ? (
             <button
-              onClick={() => navigate(`/dashboard/plots/receipts/${b.receiptId}`)}
-              title="Print Payment Receipt"
-              className="w-7 h-7 flex items-center justify-center bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-lg transition cursor-pointer border border-sky-200 shadow-2xs"
+              onClick={() => !isInactive && navigate(`/dashboard/plots/receipts/${b.receiptId}`)}
+              disabled={isInactive}
+              title={isInactive ? `Receipt unavailable (${b.status})` : 'Print Payment Receipt'}
+              className={`w-7 h-7 flex items-center justify-center rounded-lg transition border shadow-2xs ${
+                isInactive
+                  ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed opacity-60'
+                  : 'bg-sky-50 hover:bg-sky-100 text-sky-700 cursor-pointer border-sky-200'
+              }`}
             >
               <Receipt size={14} />
             </button>
           ) : (
             <button
-              onClick={() => navigate(`/dashboard/plots/certificates/${b._id}`)}
-              title="Print Booking Certificate"
-              className="w-7 h-7 flex items-center justify-center bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg transition cursor-pointer border border-purple-200 shadow-2xs"
+              onClick={() => !isInactive && navigate(`/dashboard/plots/certificates/${b._id}`)}
+              disabled={isInactive}
+              title={isInactive ? `Certificate unavailable (${b.status})` : 'Print Booking Certificate'}
+              className={`w-7 h-7 flex items-center justify-center rounded-lg transition border shadow-2xs ${
+                isInactive
+                  ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed opacity-60'
+                  : 'bg-purple-50 hover:bg-purple-100 text-purple-700 cursor-pointer border-purple-200'
+              }`}
             >
               <Printer size={14} />
             </button>
@@ -228,9 +249,14 @@ export const getBookingColumns = ({
           {/* Fallback if both receipt and certificate present */}
           {b.receiptId && (
             <button
-              onClick={() => navigate(`/dashboard/plots/certificates/${b._id}`)}
-              title="Print Booking Certificate"
-              className="w-7 h-7 flex items-center justify-center bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg transition cursor-pointer border border-purple-200 shadow-2xs"
+              onClick={() => !isInactive && navigate(`/dashboard/plots/certificates/${b._id}`)}
+              disabled={isInactive}
+              title={isInactive ? `Certificate unavailable (${b.status})` : 'Print Booking Certificate'}
+              className={`w-7 h-7 flex items-center justify-center rounded-lg transition border shadow-2xs ${
+                isInactive
+                  ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed opacity-60'
+                  : 'bg-purple-50 hover:bg-purple-100 text-purple-700 cursor-pointer border-purple-200'
+              }`}
             >
               <Printer size={14} />
             </button>
@@ -251,10 +277,12 @@ export const getBookingColumns = ({
                   b.bookingAmount ||
                   (b.downpaymentRate && plotArea > 0 ? b.downpaymentRate * plotArea : Math.round(netVal * 0.4));
             const isDpComplete = paid >= dpReq - 1;
+            const canOpenAgreement = !isInactive && isDpComplete;
 
             return (
               <button
                 onClick={() => {
+                  if (isInactive) return;
                   if (!isDpComplete) {
                     toast.warning(
                       `Agreement available only after downpayment is completed. Required: ₹${dpReq.toLocaleString('en-IN')}, Paid: ₹${paid.toLocaleString('en-IN')}`
@@ -270,15 +298,18 @@ export const getBookingColumns = ({
                     navigate(`/dashboard/plots/agreements/${b._id}`);
                   }
                 }}
+                disabled={isInactive}
                 title={
-                  !isDpComplete
+                  isInactive
+                    ? `Agreement unavailable (${b.status})`
+                    : !isDpComplete
                     ? `Agreement Locked: Downpayment pending (Paid: ₹${paid.toLocaleString('en-IN')} / ₹${dpReq.toLocaleString('en-IN')})`
                     : b.agreementDate
                     ? 'Print Legal Plot Agreement'
                     : 'Generate Legal Plot Agreement (Set Date)'
                 }
                 className={`w-7 h-7 flex items-center justify-center rounded-lg transition shadow-2xs border ${
-                  isDpComplete
+                  canOpenAgreement
                     ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200 cursor-pointer'
                     : 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed opacity-60'
                 }`}
@@ -289,7 +320,7 @@ export const getBookingColumns = ({
           })()}
 
           {/* 6. Edit Booking Contract */}
-          {canUpdate && b.status !== 'CANCELLED' && (
+          {canUpdate && !['CANCELLED', 'REJECTED'].includes(b.status) && (
             <button
               onClick={() => {
                 if (handleEditClick) {
@@ -306,7 +337,7 @@ export const getBookingColumns = ({
           )}
 
           {/* 7. View Revision & Restructuring History */}
-          {canUpdate && b.status !== 'CANCELLED' && (
+          {canUpdate && !isInactive && (
             <button
               onClick={() => openRevisionsModal(b)}
               title="View Contract Revision History & Audits"
@@ -335,6 +366,7 @@ export const getBookingColumns = ({
 
         </div>
       </div>
-    ),
+      );
+    },
   },
 ];

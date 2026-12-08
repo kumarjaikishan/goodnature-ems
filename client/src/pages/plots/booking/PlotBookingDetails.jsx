@@ -257,7 +257,7 @@ const PlotBookingDetails = () => {
 
           {/* Primary Action Button (Collect Payment) */}
           <div className="flex items-center gap-2 self-start md:self-auto shrink-0 flex-wrap">
-            {!isSponsor && booking.status !== 'CANCELLED' && (
+            {!isSponsor && !['PENDING', 'CANCELLED', 'REJECTED'].includes(booking.status) && (
               <button
                 onClick={() => {
                   const isEmi = booking.scheme === 'MONTHLY_INSTALLMENT' && (booking.downpaymentCleared || (booking.bookingAmount && booking.bookingAmount > 0));
@@ -276,60 +276,92 @@ const PlotBookingDetails = () => {
 
         {/* Bottom Row: Document, Ledger & Contract Management Tools */}
         <div className="flex items-center gap-2 flex-wrap border-t border-slate-100 pt-3">
-          <button
-            onClick={() => navigate(`/dashboard/plots/booking/${booking._id}/ledger`)}
-            className="flex items-center gap-1.5 px-3.5 py-2 border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs rounded-xl transition cursor-pointer shadow-2xs"
-          >
-            <BookOpen size={16} className="text-emerald-700" /> Account Ledger
-          </button>
-          {!isSponsor && (
-            <button
-              onClick={() => window.open(`/dashboard/plots/certificates/${booking._id}`, '_blank')}
-              className="flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium text-xs rounded-xl transition cursor-pointer shadow-2xs"
-            >
-              <FileText size={16} className="text-slate-500" /> Certificate
-            </button>
-          )}
-          {!isSponsor && (
-            <button
-              onClick={() => {
-                if (!isDownpaymentCompleted) {
-                  toast.warning(`Agreement available only after downpayment is completed. Required: ₹${downpaymentRequired.toLocaleString('en-IN')}, Paid: ₹${paidAmount.toLocaleString('en-IN')}`);
-                  return;
-                }
-                window.open(`/dashboard/plots/agreements/${booking._id}`, '_blank');
-              }}
-              title={
-                !isDownpaymentCompleted
-                  ? `Agreement locked: Downpayment pending (Paid: ₹${paidAmount.toLocaleString('en-IN')} / Required: ₹${downpaymentRequired.toLocaleString('en-IN')})`
-                  : 'Open Customer Plot Agreement'
-              }
-              className={`flex items-center gap-1.5 px-3.5 py-2 border font-medium text-xs rounded-xl transition shadow-2xs ${isDownpaymentCompleted
-                  ? 'border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer'
-                  : 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-75'
-                }`}
-            >
-              <ClipboardCheck size={16} className={isDownpaymentCompleted ? 'text-amber-600' : 'text-slate-400'} />
-              Agreement {!isDownpaymentCompleted && <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded ml-1">Pending DP</span>}
-            </button>
-          )}
-          {!isSponsor && (
-            <button
-              onClick={() => navigate(`/dashboard/plots/interest-calculator?bookingId=${booking._id}&bookingNumber=${booking.bookingNumber}`)}
-              className="flex items-center gap-1.5 px-3.5 py-2 border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 font-medium text-xs rounded-xl transition cursor-pointer shadow-2xs"
-            >
-              <Calculator size={16} className="text-teal-700" /> Growth & Interest
-            </button>
-          )}
-          {!isSponsor && booking.status !== 'CANCELLED' && (
-            <button
-              onClick={() => navigate(`/dashboard/plots/booking/edit/${booking._id}`)}
-              className="flex items-center gap-1.5 px-3.5 py-2 border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-xs rounded-xl transition cursor-pointer shadow-2xs"
-            >
-              <Edit3 size={15} className="text-indigo-700" /> Edit Contract
-            </button>
-          )}
-          {!isSponsor && booking.status !== 'CANCELLED' && (
+          {(() => {
+            const isPendingOrRejected = ['PENDING', 'REJECTED'].includes(booking.status);
+            const isInactive = ['PENDING', 'CANCELLED', 'REJECTED'].includes(booking.status);
+            const canOpenAgreement = !isInactive && isDownpaymentCompleted;
+
+            return (
+              <>
+                <button
+                  onClick={() => !isPendingOrRejected && navigate(`/dashboard/plots/booking/${booking._id}/ledger`)}
+                  disabled={isPendingOrRejected}
+                  title={isPendingOrRejected ? `Ledger unavailable (${booking.status})` : 'Open Booking Account Ledger'}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 border font-bold text-xs rounded-xl transition shadow-2xs ${
+                    isPendingOrRejected
+                      ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-75'
+                      : 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 cursor-pointer'
+                  }`}
+                >
+                  <BookOpen size={16} className={isPendingOrRejected ? 'text-slate-400' : 'text-emerald-700'} /> Account Ledger
+                </button>
+                {!isSponsor && (
+                  <button
+                    onClick={() => !isInactive && window.open(`/dashboard/plots/certificates/${booking._id}`, '_blank')}
+                    disabled={isInactive}
+                    title={isInactive ? `Certificate unavailable (${booking.status})` : 'Print Booking Certificate'}
+                    className={`flex items-center gap-1.5 px-3.5 py-2 border font-medium text-xs rounded-xl transition shadow-2xs ${
+                      isInactive
+                        ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-75'
+                        : 'border-slate-300 hover:bg-slate-50 text-slate-700 cursor-pointer'
+                    }`}
+                  >
+                    <FileText size={16} className={isInactive ? 'text-slate-400' : 'text-slate-500'} /> Certificate
+                  </button>
+                )}
+                {!isSponsor && (
+                  <button
+                    onClick={() => {
+                      if (isInactive) return;
+                      if (!isDownpaymentCompleted) {
+                        toast.warning(`Agreement available only after downpayment is completed. Required: ₹${downpaymentRequired.toLocaleString('en-IN')}, Paid: ₹${paidAmount.toLocaleString('en-IN')}`);
+                        return;
+                      }
+                      window.open(`/dashboard/plots/agreements/${booking._id}`, '_blank');
+                    }}
+                    disabled={isInactive}
+                    title={
+                      isInactive
+                        ? `Agreement unavailable (${booking.status})`
+                        : !isDownpaymentCompleted
+                        ? `Agreement locked: Downpayment pending (Paid: ₹${paidAmount.toLocaleString('en-IN')} / Required: ₹${downpaymentRequired.toLocaleString('en-IN')})`
+                        : 'Open Customer Plot Agreement'
+                    }
+                    className={`flex items-center gap-1.5 px-3.5 py-2 border font-medium text-xs rounded-xl transition shadow-2xs ${canOpenAgreement
+                        ? 'border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer'
+                        : 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-75'
+                      }`}
+                  >
+                    <ClipboardCheck size={16} className={canOpenAgreement ? 'text-amber-600' : 'text-slate-400'} />
+                    Agreement {!isInactive && !isDownpaymentCompleted && <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded ml-1">Pending DP</span>}
+                  </button>
+                )}
+                {!isSponsor && (
+                  <button
+                    onClick={() => !isInactive && navigate(`/dashboard/plots/interest-calculator?bookingId=${booking._id}&bookingNumber=${booking.bookingNumber}`)}
+                    disabled={isInactive}
+                    title={isInactive ? `Calculator unavailable (${booking.status})` : 'Open Growth & Interest Calculator'}
+                    className={`flex items-center gap-1.5 px-3.5 py-2 border font-medium text-xs rounded-xl transition shadow-2xs ${
+                      isInactive
+                        ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-75'
+                        : 'border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 cursor-pointer'
+                    }`}
+                  >
+                    <Calculator size={16} className={isInactive ? 'text-slate-400' : 'text-teal-700'} /> Growth & Interest
+                  </button>
+                )}
+                {!isSponsor && !['CANCELLED', 'REJECTED'].includes(booking.status) && (
+                  <button
+                    onClick={() => navigate(`/dashboard/plots/booking/edit/${booking._id}`)}
+                    className="flex items-center gap-1.5 px-3.5 py-2 border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-xs rounded-xl transition cursor-pointer shadow-2xs"
+                  >
+                    <Edit3 size={15} className="text-indigo-700" /> Edit Contract
+                  </button>
+                )}
+              </>
+            );
+          })()}
+          {!isSponsor && !['PENDING', 'CANCELLED', 'REJECTED'].includes(booking.status) && (
             <button
               onClick={() => setRefundOpen(true)}
               className="flex items-center gap-1.5 px-3.5 py-2 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 font-bold text-xs rounded-xl transition cursor-pointer shadow-2xs sm:ml-auto"

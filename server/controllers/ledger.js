@@ -861,9 +861,14 @@ const getTreasuryLedgers = async (req, res) => {
       const lidStr = String(l._id);
       const netBalance = balanceMap2.has(lidStr) ? balanceMap2.get(lidStr) : (l.advance || 0);
       const heldBalance = heldMap2.get(lidStr) || 0;
+      const baseObj = typeof l.toObject === 'function' ? l.toObject() : l;
+      const resolvedName = (l.ledgerType === 'user_cash' && l.assignedUserId?.name)
+        ? `${l.assignedUserId.name} (Cash Ledger)`
+        : baseObj.name;
 
       return {
-        ...(typeof l.toObject === 'function' ? l.toObject() : l),
+        ...baseObj,
+        name: resolvedName,
         netBalance,
         heldBalance,
         availableBalance: netBalance - heldBalance
@@ -1012,9 +1017,16 @@ const getMyCashLedger = async (req, res) => {
     } catch (e) {}
 
     const netBalance = lastEntry ? lastEntry.balance : (cashLedger.advance || 0);
+    const assignedName = cashLedger.assignedUserId?.name;
+    const expectedName = assignedName ? `${assignedName} (Cash Ledger)` : cashLedger.name;
+    if (assignedName && cashLedger.name !== expectedName) {
+      cashLedger.name = expectedName;
+      await cashLedger.save().catch(() => {});
+    }
 
     return res.status(200).json({
       ...cashLedger.toObject(),
+      name: expectedName,
       netBalance,
       heldBalance,
       availableBalance: netBalance - heldBalance
