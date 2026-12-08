@@ -216,15 +216,28 @@ router.route("/entries/:id").get(authmiddlewre, async (req, res, next) => {
     }
     try {
       const Ledger = mongoose.model('Ledger');
-      const targetLedger = await Ledger.findById(req.params.id).lean();
+      const User = mongoose.model('User');
+      const [targetLedger, uDoc] = await Promise.all([
+        Ledger.findById(req.params.id).lean(),
+        User.findById(loggedInUserId).select('ledgerId branchIds sponsorCode').lean()
+      ]);
+
+      if (uDoc?.ledgerId && String(uDoc.ledgerId) === String(req.params.id)) {
+        return next();
+      }
       if (targetLedger?.sponsorId && String(targetLedger.sponsorId) === loggedInUserId) {
+        return next();
+      }
+      if (targetLedger?.employeeId && String(targetLedger.employeeId) === loggedInUserId) {
+        return next();
+      }
+      const userSponsorCode = uDoc?.sponsorCode || req.user.sponsorCode;
+      if (targetLedger?.empId && userSponsorCode && targetLedger.empId === userSponsorCode) {
         return next();
       }
       if (targetLedger?.branchId) {
         let userBranchIds = (req.user.branchIds || []).map(b => b.toString());
         if (userBranchIds.length === 0) {
-          const User = mongoose.model('User');
-          const uDoc = await User.findById(loggedInUserId).select('branchIds').lean();
           userBranchIds = (uDoc?.branchIds || []).map(b => b.toString());
         }
         if (userBranchIds.includes(targetLedger.branchId.toString())) {

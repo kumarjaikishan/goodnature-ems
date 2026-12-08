@@ -27,7 +27,9 @@ const LedgerDetailPage = () => {
     const [loading, setLoading] = useState(false);
     const [payModalOpen, setPayModalOpen] = useState(false);
 
-    const { employee } = useSelector((state) => state.user);
+    const userState = useSelector((state) => state.user);
+    const { employee } = userState || {};
+    const loggedInUserId = userState?.profile?.id || userState?.profile?._id || userState?.id || userState?._id || employee?.id || employee?._id;
 
     const ledgerName = searchParams.get('name') || 'Account Ledger';
     const profile = decodeURIComponent(searchParams.get("profileimage") || '');
@@ -96,36 +98,19 @@ const LedgerDetailPage = () => {
     }, [entries, filterYear, filterMonth, startDate, endDate]);
 
     const fetchEnteries = async () => {
-        if (Array.isArray(fallbackSponsorEntries)) {
-            setEntries(fallbackSponsorEntries);
-            return;
-        }
         setLoading(true);
         try {
-            if (employee?.role === 'sponsor' && ['branch_partner', 'partner', 'associate'].includes(ledgerType)) {
-                const targetSponsorId = employee?.id || employee?._id || ledgerId;
-                const spRes = await apiClient({ url: `plots/sponsors/${targetSponsorId}/ledger` });
-                const mapped = (spRes.data?.transactions || []).map((tx, idx) => ({
-                    _id: tx.id || tx._id || `tx-${idx}`,
-                    date: tx.date,
-                    particular: tx.particular || tx.description || tx.roleLabel || 'Commission Entry',
-                    credit: Number(tx.credit || 0),
-                    debit: Number(tx.debit || 0),
-                    balance: Number(tx.balance || 0),
-                    entryType: tx.category === 'COMMISSION_FIXED' || tx.category === 'INCENTIVE' ? 'AUTO_COMMISSION' : tx.type,
-                }));
-                setEntries(mapped);
-                return;
-            }
             const data = await apiClient({
                 url: `entries/${ledgerId}`
             });
             setEntries(data.entries || []);
         } catch (err) {
             console.error('Error fetching entries:', err);
-            if (['branch_partner', 'partner', 'associate'].includes(ledgerType)) {
+            if (Array.isArray(fallbackSponsorEntries)) {
+                setEntries(fallbackSponsorEntries);
+            } else if (['branch_partner', 'partner', 'associate'].includes(ledgerType)) {
                 try {
-                    const targetSponsorId = employee?.id || employee?._id || ledgerId;
+                    const targetSponsorId = loggedInUserId || ledgerId;
                     const spRes = await apiClient({ url: `plots/sponsors/${targetSponsorId}/ledger` });
                     const mapped = (spRes.data?.transactions || []).map((tx, idx) => ({
                         _id: tx.id || tx._id || `tx-${idx}`,
