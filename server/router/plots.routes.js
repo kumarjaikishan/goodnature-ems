@@ -88,21 +88,21 @@ router.get('/sponsors', async (req, res, next) => {
 }, ctrl.getSponsors);
 router.get('/sponsors/:id/dashboard', (req, res, next) => {
   // If the logged-in user is a sponsor requesting their own dashboard, bypass staff permission
-  if (req.user?.role === 'sponsor' && (req.user.id === req.params.id || req.user._id === req.params.id)) {
+  if (req.user?.role === 'sponsor' && String(req.user.id || req.user._id) === String(req.params.id)) {
     return next();
   }
   return checkPermission(['branch_partner', 'associate', 'partner', 'plot_sponsor'], 1)(req, res, next);
 }, ctrl.getSponsorDashboardStats);
 router.get('/sponsors/:id/ledger', (req, res, next) => {
   // If the logged-in user is a sponsor requesting their own ledger, bypass staff permission
-  if (req.user?.role === 'sponsor' && (req.user.id === req.params.id || req.user._id === req.params.id)) {
+  if (req.user?.role === 'sponsor' && String(req.user.id || req.user._id) === String(req.params.id)) {
     return next();
   }
   return checkPermission(['branch_partner', 'associate', 'partner', 'plot_sponsor'], 1)(req, res, next);
 }, ctrl.getSponsorLedger);
 router.get('/sponsors/:id/business-report', (req, res, next) => {
   // If the logged-in user is a sponsor requesting their own report, bypass staff permission
-  if (req.user?.role === 'sponsor' && (req.user.id === req.params.id || req.user._id === req.params.id)) {
+  if (req.user?.role === 'sponsor' && String(req.user.id || req.user._id) === String(req.params.id)) {
     return next();
   }
   return checkPermission(['branch_partner', 'associate', 'partner', 'plot_sponsor'], 1)(req, res, next);
