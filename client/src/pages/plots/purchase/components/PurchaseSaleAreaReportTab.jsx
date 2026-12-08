@@ -313,10 +313,11 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
 
     const aoa = [['PURCHASE AND SALE AREA REPORT'], headers];
     const merges = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } }];
-    const mergeCols = [0, 1, 2, 3, 4, 5, 6, 7, 11];
+    const mergeCols = [7, 11];
     const roundNum = (n) => Math.round((Number(n) || 0) * 100) / 100;
+    let serialNo = 1;
 
-    groupedRows.forEach((group, groupIdx) => {
+    groupedRows.forEach((group) => {
       const allocs =
         Array.isArray(group.allocations) && group.allocations.length > 0
           ? group.allocations
@@ -327,13 +328,13 @@ const PurchaseSaleAreaReportTab = ({ projects = [] }) => {
       allocs.forEach((alloc, i) => {
         const isFirst = i === 0;
         aoa.push([
-          isFirst ? groupIdx + 1 : null,
-          isFirst ? group.projectName || '-' : null,
-          isFirst ? group.thanaNo || '-' : null,
-          isFirst ? group.maujaName || '-' : null,
-          isFirst ? group.khataNo || '-' : null,
-          isFirst ? group.khasraNo || '-' : null,
-          isFirst ? group.purchaseAgreementDeedNo || '-' : null,
+          serialNo++,
+          group.projectName || '-',
+          group.thanaNo || '-',
+          group.maujaName || '-',
+          group.khataNo || '-',
+          group.khasraNo || '-',
+          group.purchaseAgreementDeedNo || '-',
           isFirst ? roundNum(group.purchaseArea) : null,
           alloc.customerName || '-',
           alloc.saleDeedNo || '-',

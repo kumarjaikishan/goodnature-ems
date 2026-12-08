@@ -1,17 +1,17 @@
 import React from 'react';
-import { Eye, BookOpen, Receipt, Printer, ScrollText, Edit3, History, Calculator } from 'lucide-react';
+import { Eye, BookOpen, Receipt, Printer, ScrollText, Edit3, History, Calculator, Trash2 } from 'lucide-react';
 import { toast } from '@/utils/toast';
 
 export const getBookingColumns = ({
   navigate,
   handleEditClick,
   openRevisionsModal,
-  openDeleteBookingModal: _openDeleteBookingModal,
+  openDeleteBookingModal,
   openBookingLedgerModal: _openBookingLedgerModal,
   onOpenGenerateAgreementModal,
-  deletingId: _deletingId,
+  deletingId,
   canUpdate = true,
-  canDelete: _canDelete = true,
+  canDelete = false,
 }) => [
   {
     name: 'Booking Date',
@@ -317,6 +317,18 @@ export const getBookingColumns = ({
                   {b.revisionCount}
                 </span>
               )}
+            </button>
+          )}
+
+          {/* 8. Delete Booking (Superadmin Only) */}
+          {canDelete && (
+            <button
+              onClick={() => openDeleteBookingModal && openDeleteBookingModal(b)}
+              disabled={deletingId === b._id}
+              title="Delete Booking & Reverse All Linked Records (Superadmin Only)"
+              className="w-7 h-7 flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg transition cursor-pointer border border-rose-200 shadow-2xs hover:border-rose-400 disabled:opacity-50"
+            >
+              <Trash2 size={14} />
             </button>
           )}
 
