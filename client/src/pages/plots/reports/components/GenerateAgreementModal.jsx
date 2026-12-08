@@ -5,6 +5,7 @@ import Modalbox from '@/components/custommodal/Modalbox';
 import Button from '@/components/ui/Button';
 import api from '@/api/axios';
 import { toast } from '@/utils/toast';
+import { getBookingPlotNumbers } from '@/utils/plotBookingHelpers';
 
 const getLocalDateString = (d = new Date()) => {
   const dateObj = new Date(d);
@@ -120,7 +121,7 @@ const GenerateAgreementModal = ({
   const customerCode = booking.customerId?.customerId || booking.customerId?.customerCode || booking.customerCode || '';
   const itemLabel = bookingType === 'PRODUCT'
     ? (booking.productId?.productName || booking.planName || 'Investment Product')
-    : (booking.plotId?.plotNumber || 'N/A');
+    : getBookingPlotNumbers(booking, 'N/A');
 
   return (
     <Modalbox

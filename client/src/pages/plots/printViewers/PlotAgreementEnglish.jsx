@@ -1,4 +1,5 @@
 import React from 'react';
+import { getBookingPlotNumbers, getBookingPlotArea } from '@/utils/plotBookingHelpers';
 
 const formatCurrency = (amount) => `Rs. ${Number(amount || 0).toLocaleString('en-IN')}.00/-`;
 
@@ -59,7 +60,7 @@ const PlotAgreementEnglish = ({
   const stateBihar = booking.state || plot.state || series.state || 'Bihar';
   const projectName = series.seriesName || series.projectName || plot.projectName || 'Nalanda New City';
 
-  const plotArea = plot.plotSize || plot.area || plot.areaSqFt || booking.plotAreaSqFt || 1200;
+  const plotArea = getBookingPlotArea(booking) || plot.plotSize || plot.area || plot.areaSqFt || booking.plotAreaSqFt || 1200;
 
   const getFormattedDimension = (dim) => {
     if (!dim) return `${plotArea} SQFT`;
@@ -77,7 +78,7 @@ const PlotAgreementEnglish = ({
   const applicationNo = booking.applicationNo || booking.bookingNumber || 'N/A';
 
   const agreementNo = booking.agreementNumber || booking.bookingNumber || 'N/A';
-  const plotNo = plot.plotNumber || booking.plotNumber || plot.plotName || booking.plotName || 'N/A';
+  const plotNo = getBookingPlotNumbers(booking, '') || plot.plotNumber || booking.plotNumber || plot.plotName || booking.plotName || 'N/A';
   const totalPages = 10;
 
   // Calculate Agreement End Date (or Investment Maturity / Lock-in End Date)

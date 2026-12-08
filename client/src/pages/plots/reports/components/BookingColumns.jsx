@@ -243,7 +243,7 @@ export const getBookingColumns = ({
           {(() => {
             const netVal = Math.max(0, (b.plotValue || 0) - (b.discount || 0));
             const paid = Math.max(0, netVal - (b.remainingAmount || 0));
-            const plotArea = Number(b.plotId?.plotSize || b.plotId?.area || 0);
+            const plotArea = getBookingPlotArea(b);
             const dpReq =
               b.scheme === 'FULL_PAYMENT'
                 ? netVal

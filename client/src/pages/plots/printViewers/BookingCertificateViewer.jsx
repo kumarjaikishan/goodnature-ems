@@ -5,6 +5,7 @@ import api from '../../../api/axios';
 import { toast } from '../../../utils/toast';
 import { cloudinaryUrl } from '../../../utils/imageurlsetter';
 import ReceiptPrintWrapper from './components/ReceiptPrintWrapper';
+import { getBookingPlotNumbers, getBookingPlotArea } from '@/utils/plotBookingHelpers';
 
 const numberToWords = (num) => {
   if (num === 0) return 'Zero Rupees Only';
@@ -578,7 +579,7 @@ const BookingCertificateViewer = () => {
                 <span>:</span>
               </div>
             </td>
-            <td className="py-1.5 px-2.5 print:py-[3.2px] print:px-2 font-bold text-slate-900 w-[32%] font-mono">{plot.plotNumber || booking.plotNumber || '-'}</td>
+            <td className="py-1.5 px-2.5 print:py-[3.2px] print:px-2 font-bold text-slate-900 w-[32%] font-mono">{getBookingPlotNumbers(booking, '') || plot.plotNumber || '-'}</td>
           </tr>
 
           {/* Row 3: Customer Name | Relative / Relation */}
@@ -627,7 +628,7 @@ const BookingCertificateViewer = () => {
                 <span>:</span>
               </div>
             </td>
-            <td className="py-1.5 px-2.5 print:py-[3.2px] print:px-2 font-bold text-slate-900 w-[32%]">{plot.plotSize || booking.plotArea || 0} Sq Ft</td>
+            <td className="py-1.5 px-2.5 print:py-[3.2px] print:px-2 font-bold text-slate-900 w-[32%]">{getBookingPlotArea(booking) || plot.plotSize || booking.plotArea || 0} Sq Ft</td>
             <td className="py-1.5 px-2.5 print:py-[3.2px] print:px-2 text-slate-600 font-medium w-[18%]">
               <div className="flex justify-between items-center">
                 <span>Mauja / थाना</span>

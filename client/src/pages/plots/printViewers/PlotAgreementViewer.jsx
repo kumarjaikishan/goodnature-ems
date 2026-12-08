@@ -4,6 +4,7 @@ import api from '../../../api/axios';
 import { toast } from '../../../utils/toast';
 import { Printer, ArrowLeft } from 'lucide-react';
 import PlotAgreementEnglish from './PlotAgreementEnglish';
+import { getBookingPlotNumbers, getBookingPlotArea } from '@/utils/plotBookingHelpers';
 
 const numberToWords = (num) => {
   if (!num || num === 0) return 'Zero Rupees Only';
@@ -129,7 +130,7 @@ const PlotAgreementViewer = () => {
 
   const customer = booking.customerId || {};
   const dims = booking.dimensionsSnapshot || booking.productId?.dimensions || {};
-  const plotAreaSize = Number(booking.plotId?.plotSize || booking.plotId?.area || booking.totalAreaSqFt || dims.totalAreaSqFt || booking.productId?.areaSqFt || 0);
+  const plotAreaSize = getBookingPlotArea(booking) || Number(booking.plotId?.plotSize || booking.plotId?.area || booking.totalAreaSqFt || dims.totalAreaSqFt || booking.productId?.areaSqFt || 0);
 
   const firstLand = (booking.landSourcing && booking.landSourcing.length > 0) ? booking.landSourcing[0] : {};
   const allKhata = booking.landSourcing && booking.landSourcing.length > 0
@@ -140,7 +141,15 @@ const PlotAgreementViewer = () => {
     : '';
   const mauzaName = firstLand.mauja || firstLand.agreementId?.mauja || booking.mauza || 'Samsera';
 
-  const plot = booking.plotId || {
+  const plot = booking.plotId
+    ? {
+        ...booking.plotId,
+        plotNumber: getBookingPlotNumbers(booking, booking.plotId?.plotNumber || 'N/A'),
+        plotSize: plotAreaSize,
+        area: plotAreaSize,
+        areaSqFt: plotAreaSize,
+      }
+    : {
     plotNumber: dims.dimensionLabel || booking.productId?.productCode || booking.productId?.productName || booking.planName || booking.bookingNumber || 'N/A',
     plotSize: plotAreaSize,
     area: plotAreaSize,
