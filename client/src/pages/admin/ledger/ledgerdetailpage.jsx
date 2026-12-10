@@ -301,9 +301,13 @@ const LedgerDetailPage = () => {
         return hasPermission(userProfile, specificResource, actionNum);
     };
 
-    const canCreateEntry = checkLedgerActionPermission(2);
+    const canCreateEntry = isSuperAdmin;
     const canEditEntry = checkLedgerActionPermission(3);
     const canDeleteEntry = checkLedgerActionPermission(4);
+    const canPayOrIssueVoucher =
+        isSuperAdmin ||
+        hasPermission(userProfile, 'voucher', 2) ||
+        (ledgerType === 'kisan' && hasPermission(userProfile, 'seller_pay', 2));
 
     return (
         <div className="p-4 sm:p-6 bg-slate-50 min-h-screen space-y-5 max-w-7xl mx-auto">
@@ -378,12 +382,14 @@ const LedgerDetailPage = () => {
                             >
                                 <ArrowLeft size={15} /> Back
                             </button>
-                            <button
-                                onClick={() => setPayModalOpen(true)}
-                                className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-xs"
-                            >
-                                <CreditCard size={15} /> Pay / Issue Voucher
-                            </button>
+                            {canPayOrIssueVoucher && !['employee', 'user_cash', 'cash'].includes(ledgerType) && (
+                                <button
+                                    onClick={() => setPayModalOpen(true)}
+                                    className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-xs"
+                                >
+                                    <CreditCard size={15} /> Pay / Issue Voucher
+                                </button>
+                            )}
                             {canCreateEntry && (
                                 <button
                                     onClick={() => { setOpen(true); setEditIndex(null); setEntry(init); }}

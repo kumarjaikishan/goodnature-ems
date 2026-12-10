@@ -263,7 +263,7 @@ router.route("/ledger/:id")
   .put(authmiddlewre, authorizeRoles('superadmin', 'admin', 'manager', 'grant'), checkPermission(["commission_ledger_action", "ledger"], 3), upload.single('image'), ledger.updateLedger)
   .delete(authmiddlewre, authorizeRoles('superadmin', 'admin', 'manager', 'grant'), checkPermission(["commission_ledger_action", "ledger"], 4), ledger.deleteLedger);
 
-router.route("/ledgerentry").post(authmiddlewre, authorizeRoles('superadmin', 'admin', 'manager', 'grant'), checkPermission("ledger_entry", 2), ledger.createEntry)
+router.route("/ledgerentry").post(authmiddlewre, authorizeRoles('superadmin'), checkPermission("ledger_entry", 2), ledger.createEntry)
 
 router.route("/ledgerentry/:id")
   .put(authmiddlewre, authorizeRoles('superadmin', 'admin', 'manager', 'grant'), checkPermission("ledger_entry", 3), ledger.updateEntry)
