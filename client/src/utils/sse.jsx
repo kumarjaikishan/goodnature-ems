@@ -14,7 +14,8 @@ export const connectSSE = (onMessage, onError) => {
     const token = localStorage.getItem("emstoken");
     if (!token || !isTokenValid(token)) return null; // No valid token — don't connect
 
-    const url = `${import.meta.env.VITE_SSE_ADDRESS}events?token=${token}`;
+    const sseBase = (import.meta.env.VITE_SSE_ADDRESS || '/api/').trim();
+    const url = `${sseBase.endsWith('/') ? sseBase : `${sseBase}/`}events?token=${token}`;
     eventSource = new EventSource(url);
 
     eventSource.onopen = () => {

@@ -2,6 +2,26 @@
 class SoundService {
   constructor() {
     this.audioCtx = null;
+    this.unlockBound = false;
+    this.setupAutoUnlock();
+  }
+
+  setupAutoUnlock() {
+    if (typeof window === "undefined" || this.unlockBound) return;
+    this.unlockBound = true;
+    const unlock = async () => {
+      try {
+        const ctx = await this.getReadyContext();
+        if (ctx && ctx.state === "running") {
+          window.removeEventListener("pointerdown", unlock);
+          window.removeEventListener("keydown", unlock);
+        }
+      } catch {
+        // Ignore until next user gesture
+      }
+    };
+    window.addEventListener("pointerdown", unlock, { passive: true });
+    window.addEventListener("keydown", unlock, { passive: true });
   }
 
   async getReadyContext() {

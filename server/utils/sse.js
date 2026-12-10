@@ -2,65 +2,83 @@ const jwt = require("jsonwebtoken");
 let clients = [];
 
 function eventsHandler(req, res) {
+  const token = req.query.token;
+  if (!token) {
+    return res.status(401).end();
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(token, process.env.JWT_Key);
+  } catch (error) {
+    console.error("Invalid SSE token:", error.message);
+    return res.status(403).end();
+  }
+
   res.set({
     'Content-Type': 'text/event-stream',
     'Connection': 'keep-alive',
-    'Cache-Control': 'no-cache',
+    'Cache-Control': 'no-cache, no-transform',
+    'X-Accel-Buffering': 'no', // Prevent Nginx / reverse proxies from buffering SSE
   });
 
-  res.flushHeaders();
-
-  const token = req.query.token;
-  if (!token) {
-    res.status(401).end();
-    return;
+  if (typeof res.flushHeaders === 'function') {
+    res.flushHeaders();
   }
 
+  const companyId = decoded.companyId;
+  const userId = decoded.id;
+  const branchId = decoded?.branchIds;
+  const role = decoded?.role;
+
+  const client = { res, companyId, userId, branchId, role };
+  clients.push(client);
+
+  // Send initial comment so proxies immediately open the stream
   try {
-    const decoded = jwt.verify(token, process.env.JWT_Key);
-    // console.log("sse - ", decoded)
-    const companyId = decoded.companyId; // adjust based on your JWT payload
-    const userId = decoded.id;
-    const branchId = decoded?.branchIds;
-    const role = decoded?.role;
+    res.write(`: connected\n\n`);
+  } catch {
+    // Ignore write error on immediate disconnect
+  }
 
-    const client = { res, companyId, userId, branchId, role };
-    clients.push(client);
-
-    const heartbeat = setInterval(() => {
-      res.write(`: ping\n\n`); // comment-only ping keeps connection alive
-    }, 25000); // 25 seconds is a good balance
-
-    // req.on('close', () => {
-    //   clearInterval(heartbeat);
-    //   clients = clients.filter(client => client !== res);
-    // });
-
-    req.on('close', () => {
+  const heartbeat = setInterval(() => {
+    if (res.writableEnded || res.destroyed) {
       clearInterval(heartbeat);
       clients = clients.filter(c => c.res !== res);
-    });
+      return;
+    }
+    try {
+      res.write(`: ping\n\n`);
+    } catch {
+      clearInterval(heartbeat);
+      clients = clients.filter(c => c.res !== res);
+    }
+  }, 25000);
 
-  } catch (error) {
-    console.error("Invalid token", error);
-    res.status(403).end();
-  }
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    clients = clients.filter(c => c.res !== res);
+  });
 }
 
-//checkOut , checkin
+// checkOut, checkin
 function sendToClients(data, companyId = null, branchId = '') {
-  // console.log("send to call reacieved:", data, companyId, branchId)
-  // console.log("clients", clients)
-  clients 
+  const payload = `data: ${JSON.stringify(data)}\n\n`;
+  clients = clients.filter((c) => !c.res.writableEnded && !c.res.destroyed);
+
+  clients
     .filter((c) => !companyId || !c.companyId || c.companyId === companyId || c.companyId?.toString() === companyId?.toString())
     .forEach((client) => {
-      // console.log(client.role, client.branchId, branchId)
-      if (client.role == "manager" && branchId) {
-        if (client.branchId && (client.branchId.includes(branchId.toString()) || client.branchId === branchId.toString())) {
-          client.res.write(`data: ${JSON.stringify(data)}\n\n`);
+      try {
+        if (client.role == "manager" && branchId) {
+          if (client.branchId && (client.branchId.includes(branchId.toString()) || client.branchId === branchId.toString())) {
+            client.res.write(payload);
+          }
+        } else {
+          client.res.write(payload);
         }
-      } else {
-        client.res.write(`data: ${JSON.stringify(data)}\n\n`);
+      } catch {
+        clients = clients.filter(c => c.res !== client.res);
       }
     });
 }

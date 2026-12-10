@@ -137,7 +137,7 @@ app.use('/api/plots', plotRoutes);
 app.use('/api/investments', investmentRoutes);
 app.use('/api', route);
 app.use('/api/telegram', TelegramRoute);
-app.get('/events', eventsHandler);
+app.get(['/events', '/api/events'], eventsHandler);
 app.use('/', esslRoutes);
 
 // ----------------------
