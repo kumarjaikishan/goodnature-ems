@@ -22,3 +22,5 @@ git push origin development main; git checkout development
 
 git add -A && git commit -m "hey" && git checkout main && git merge development
 git push origin development main && git checkout development
+
+git add -A; if ($?) { git commit -m "hey" }; if ($?) { git checkout main }; if ($?) { git merge development }; if ($?) { git push origin development main }; if ($?) { git checkout development }

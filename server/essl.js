@@ -397,26 +397,29 @@ router.post(['/essl/iclock/cdata', '/essl/iclock/cdata.aspx'], async (req, res) 
                     whichCompany?.telegramNotifcation &&
                     whichCompany?.telegram?.token
                 ) {
-                    const message = `🟢🚶‍♂️ ${updatedRecord?.employeeId?.userid?.name} has Punched In at ${dayjs(updatedRecord.punchIn)
-                        .tz(ATTENDANCE_TIMEZONE)
-                        .format("hh:mm A")}, Date-${dayjs(updatedRecord.punchIn)
-                            .tz(ATTENDANCE_TIMEZONE)
-                            .format("DD/MM/YY")}`;
+                    const empName = updatedRecord?.employeeId?.userid?.name || employeeDoc?.userid?.name || 'Employee';
+                    const inTime = dayjs(updatedRecord.punchIn).tz(ATTENDANCE_TIMEZONE).format("hh:mm A");
+                    const inDate = dayjs(updatedRecord.punchIn).tz(ATTENDANCE_TIMEZONE).format("DD MMM YYYY");
+                    const statusLabels = { onTime: 'On Time', late: 'Late', early: 'Early' };
+                    const inStatus = statusLabels[updatedRecord?.punchInStatus] || '';
+
+                    const groupMessage = `🟢 Punch In — ${empName}\n🕒 ${inTime}  •  📅 ${inDate}${inStatus ? `  •  ${inStatus}` : ''}`;
+                    const individualMessage = `🟢 Good Morning, ${empName}!\nYou have Punched In at ${inTime} on ${inDate}${inStatus ? ` (${inStatus})` : ''}. Have a great day!`;
 
                     if (whichCompany.telegram.groupId) {
                         sendTelegramMessageseperate(
                             whichCompany.telegram.token,
                             `-${whichCompany.telegram.groupId}`,
-                            message
-                        )
+                            groupMessage
+                        );
                     }
 
                     if (whichCompany.telegram.individualNotification && employeeDoc.telegramId) {
                         sendTelegramMessageseperate(
                             whichCompany.telegram.token,
                             employeeDoc.telegramId,
-                            message
-                        )
+                            individualMessage
+                        );
                     }
                 }
 
@@ -550,26 +553,31 @@ ${employeeDoc?.userid?.name}, your Punch-Out at ${dayjs(punchDate).tz(ATTENDANCE
                         whichCompany?.telegramNotifcation &&
                         whichCompany?.telegram?.token
                     ) {
-                        const message = `🔴🚶‍♂️ ${updatedRecord?.employeeId?.userid?.name} has Punched Out at ${dayjs(updatedRecord.punchOut)
-                            .tz(ATTENDANCE_TIMEZONE)
-                            .format("hh:mm A")}, Date-${dayjs(updatedRecord.punchOut)
-                                .tz(ATTENDANCE_TIMEZONE)
-                                .format("DD/MM/YY")}`;
+                        const empName = updatedRecord?.employeeId?.userid?.name || employeeDoc?.userid?.name || 'Employee';
+                        const outTime = dayjs(updatedRecord.punchOut).tz(ATTENDANCE_TIMEZONE).format("hh:mm A");
+                        const outDate = dayjs(updatedRecord.punchOut).tz(ATTENDANCE_TIMEZONE).format("DD MMM YYYY");
+                        const workedMins = Number(updatedRecord?.workingMinutes || 0);
+                        const workedStr = workedMins > 0
+                            ? `${Math.floor(workedMins / 60)}h ${String(workedMins % 60).padStart(2, '0')}m`
+                            : '';
+
+                        const groupMessage = `🔴 Punch Out — ${empName}\n🕒 ${outTime}  •  📅 ${outDate}`;
+                        const individualMessage = `🔴 Punch-Out Recorded, ${empName}\nYou have Punched Out at ${outTime} on ${outDate}.${workedStr ? `\n⏱️ Total Working Hours: ${workedStr}` : ''}`;
 
                         if (whichCompany.telegram.groupId) {
                             sendTelegramMessageseperate(
                                 whichCompany.telegram.token,
                                 `-${whichCompany.telegram.groupId}`,
-                                message
-                            )
+                                groupMessage
+                            );
                         }
 
                         if (whichCompany.telegram.individualNotification && employeeDoc.telegramId) {
                             sendTelegramMessageseperate(
                                 whichCompany.telegram.token,
                                 employeeDoc.telegramId,
-                                message
-                            )
+                                individualMessage
+                            );
                         }
                     }
 
@@ -585,8 +593,7 @@ ${employeeDoc?.userid?.name}, your Punch-Out at ${dayjs(punchDate).tz(ATTENDANCE
                             .tz(ATTENDANCE_TIMEZONE)
                             .format("DD MMM YYYY"); // e.g. 18 Apr 2026
 
-                        const message = `⚠️ EXTRA PUNCH-Out
- ${employeeDoc?.userid?.name}, your Punch-Out at ${time} on ${date} was ignored because you are already punched Out.`;
+                        const message = `⚠️ Extra Punch-Out Ignored\nHi ${employeeDoc?.userid?.name || 'Employee'}, your Punch-Out at ${time} on ${date} was ignored because you are already punched out.`;
 
                         sendTelegramMessageseperate(whichCompany.telegram.token, employeeDoc.telegramId, message);
                     }

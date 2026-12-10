@@ -2,6 +2,7 @@ import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { Toaster, toast } from 'sonner';
 import { useDispatch, useSelector } from 'react-redux';
 import { useEffect, Suspense, lazy } from 'react';
+import { Fingerprint, User } from 'lucide-react';
 import { FirstFetch } from '../store/userSlice';
 import { empFirstFetch } from '../store/employee';
 import { setlogin } from '../store/authSlice';
@@ -142,15 +143,31 @@ function App() {
               const eventAction = data?.payload?.action || data?.payload?.type;
               const record = data?.payload?.data;
               const empName = record?.employeeId?.userid?.name || record?.name || 'Employee';
+              const empAvatar = record?.employeeId?.profileimage || record?.employeeId?.userid?.profileImage || record?.profileimage || '';
               const isSoundEnabled = user?.notificationSoundEnabled ?? true;
+
+              const avatarNode = empAvatar ? (
+                <img
+                  src={empAvatar}
+                  alt={empName}
+                  className="w-7 h-7 rounded-full object-cover border border-slate-200 shrink-0"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              ) : (
+                <span className="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
+                  <User className="w-3.5 h-3.5 text-slate-500" />
+                </span>
+              );
 
               if (eventAction === 'checkin' || eventAction === 'punchIn') {
                 if (isSoundEnabled) {
                   notificationSound.playSuccess();
                 }
                 toast.success(
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse"></span>
+                  <div className="flex items-center gap-2.5">
+                    {avatarNode}
                     <span>
                       <span className="font-bold text-teal-800">
                         {empName}
@@ -163,15 +180,18 @@ function App() {
                       )}
                     </span>
                   </div>,
-                  { duration: 20000 }
+                  {
+                    duration: 20000,
+                    icon: <Fingerprint className="w-4 h-4 text-teal-600" />,
+                  }
                 );
               } else if (eventAction === 'checkOut' || eventAction === 'punchOut') {
                 if (isSoundEnabled) {
                   notificationSound.playPunchOut();
                 }
                 toast.warning(
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                  <div className="flex items-center gap-2.5">
+                    {avatarNode}
                     <span>
                       <span className="font-bold text-amber-800">
                         {empName}
@@ -184,7 +204,10 @@ function App() {
                       )}
                     </span>
                   </div>,
-                  { duration: 20000 }
+                  {
+                    duration: 20000,
+                    icon: <Fingerprint className="w-4 h-4 text-amber-600" />,
+                  }
                 );
               }
               window.dispatchEvent(new CustomEvent('attendance_updated', { detail: data.payload }));
