@@ -841,112 +841,148 @@ const PlotBookingDetails = () => {
           </div>
         </div>
 
-        {/* Card 5B: Bihar Registry (Kewala), Mutation (Dakhil-Kharij) & Land Position */}
+        {/* Card 5B: Registry / Kewala (निबंधन) */}
         {!['PENDING', 'CANCELLED', 'REJECTED'].includes(booking.status) && (
           <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 flex flex-col gap-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
               <div className="flex items-center gap-2">
                 <Landmark size={16} className="text-teal-700" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                  Registry, Mutation &amp; Land Position (निबंधन, दाखिल-खारिज एवं दखल-कब्ज़ा)
+                  Registry / Kewala (निबंधन)
                 </h3>
               </div>
-              {!isSponsor && (
-                <button
-                  onClick={() => {
-                    setLegalModalTab('registration');
-                    setLegalModalOpen(true);
-                  }}
-                  className="px-3 py-1.5 text-[11px] font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition cursor-pointer"
-                >
-                  Update Legal / Position Records
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                  booking.registration?.status === 'REGISTERED'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : booking.registration?.status === 'IN_PROGRESS'
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                }`}>
+                  {booking.registration?.status?.replace(/_/g, ' ') || 'NOT REGISTERED'}
+                </span>
+                {!isSponsor && (
+                  <button
+                    onClick={() => {
+                      setLegalModalTab('registration');
+                      setLegalModalOpen(true);
+                    }}
+                    className="px-2.5 py-1 text-[11px] font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition cursor-pointer"
+                  >
+                    Update
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-              {/* 1. Registration (Kewala) */}
-              <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase text-slate-700">1. Registry / Kewala</span>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                    booking.registration?.status === 'REGISTERED'
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : booking.registration?.status === 'IN_PROGRESS'
-                      ? 'bg-amber-50 text-amber-800 border-amber-200'
-                      : 'bg-slate-100 text-slate-600 border-slate-200'
-                  }`}>
-                    {booking.registration?.status?.replace(/_/g, ' ') || 'NOT REGISTERED'}
-                  </span>
-                </div>
-                <div className="space-y-1 text-[11px] text-slate-600">
-                  <div><span className="text-slate-400">Deed No:</span> <strong className="text-slate-800">{booking.registration?.deedNumber || '-'}</strong></div>
-                  <div><span className="text-slate-400">Registry Office:</span> <strong className="text-slate-800">{booking.registration?.registryOffice || '-'}</strong></div>
-                  <div>
-                    <span className="text-slate-400">Deed Date:</span>{' '}
-                    <strong className="text-slate-800">
-                      {booking.registration?.deedDate ? new Date(booking.registration.deedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
-                    </strong>
-                  </div>
-                  {(booking.registration?.bookNumber || booking.registration?.volumeNumber || booking.registration?.pageNumber) && (
-                    <div>
-                      <span className="text-slate-400">Book / Vol / Page:</span>{' '}
-                      <strong className="text-slate-800">
-                        {booking.registration?.bookNumber || '-'} / {booking.registration?.volumeNumber || '-'} / {booking.registration?.pageNumber || '-'}
-                      </strong>
-                    </div>
-                  )}
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
+                <span className="text-[10px] font-semibold uppercase text-slate-400 block">Deed / Kewala No.</span>
+                <span className="font-bold text-slate-800">{booking.registration?.deedNumber || '-'}</span>
               </div>
-
-              {/* 2. Mutation (Dakhil-Kharij) */}
-              <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase text-slate-700">2. Mutation (दाखिल-खारिज)</span>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                    booking.mutation?.status === 'MUTATED'
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : booking.mutation?.status === 'OBJECTION' || booking.mutation?.status === 'REJECTED'
-                      ? 'bg-rose-50 text-rose-800 border-rose-200'
-                      : booking.mutation?.status === 'APPLIED_PENDING'
-                      ? 'bg-amber-50 text-amber-800 border-amber-200'
-                      : 'bg-slate-100 text-slate-600 border-slate-200'
-                  }`}>
-                    {booking.mutation?.status?.replace(/_/g, ' ') || 'NOT APPLIED'}
-                  </span>
-                </div>
-                <div className="space-y-1 text-[11px] text-slate-600">
-                  <div><span className="text-slate-400">Case No:</span> <strong className="text-slate-800">{booking.mutation?.caseNumber || '-'}</strong></div>
-                  <div><span className="text-slate-400">Anchal / Halka:</span> <strong className="text-slate-800">{[booking.mutation?.circleOffice, booking.mutation?.halkaName].filter(Boolean).join(' / ') || '-'}</strong></div>
-                  <div><span className="text-slate-400">Stage:</span> <strong className="text-slate-800">{booking.mutation?.currentStage || '-'}</strong></div>
-                  <div><span className="text-slate-400">New Jamabandi:</span> <strong className="text-slate-800">{booking.mutation?.newJamabandiNumber || '-'}</strong></div>
-                </div>
+              <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
+                <span className="text-[10px] font-semibold uppercase text-slate-400 block">Registration Date</span>
+                <span className="font-bold text-slate-800">
+                  {booking.registration?.deedDate ? new Date(booking.registration.deedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
+                </span>
               </div>
+              <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
+                <span className="text-[10px] font-semibold uppercase text-slate-400 block">Registry Office</span>
+                <span className="font-bold text-slate-800">{booking.registration?.registryOffice || '-'}</span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
+                <span className="text-[10px] font-semibold uppercase text-slate-400 block">Seller / Executant</span>
+                <span className="font-bold text-slate-800">{booking.registration?.executantName || '-'}</span>
+              </div>
+              <div className="sm:col-span-2 p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
+                <span className="text-[10px] font-semibold uppercase text-slate-400 block">Registry Remarks</span>
+                <span className="font-medium text-slate-700">{booking.registration?.remarks || '-'}</span>
+              </div>
+            </div>
+          </div>
+        )}
 
-              {/* 3. Possession & Land Position */}
-              <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase text-slate-700">3. Possession &amp; Position</span>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                    booking.possession?.status === 'HANDED_OVER'
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : booking.possession?.status === 'DEMARCATION_DONE'
-                      ? 'bg-sky-50 text-sky-800 border-sky-200'
-                      : 'bg-slate-100 text-slate-600 border-slate-200'
-                  }`}>
-                    {booking.possession?.status?.replace(/_/g, ' ') || 'NOT HANDED OVER'}
-                  </span>
-                </div>
-                <div className="space-y-1 text-[11px] text-slate-600">
-                  <div><span className="text-slate-400">Land Type / Road:</span> <strong className="text-slate-800">{booking.possession?.landNature || 'RESIDENTIAL'}{booking.possession?.roadWidth ? ` • ${booking.possession.roadWidth}` : ''}</strong></div>
-                  <div><span className="text-slate-400">Boundary:</span> <strong className="text-slate-800">{booking.possession?.boundaryStatus?.replace(/_/g, ' ') || 'NONE'}</strong></div>
-                  <div><span className="text-slate-400">Site Position:</span> <strong className="text-slate-800">{booking.possession?.siteLocation || '-'}</strong></div>
-                  {(booking.possession?.boundaries?.north || booking.possession?.boundaries?.south || booking.possession?.boundaries?.east || booking.possession?.boundaries?.west) && (
-                    <div className="text-[10px] pt-0.5 text-slate-700">
-                      <span className="text-slate-400">Chauhaddi:</span> N: {booking.possession.boundaries.north || '-'} | S: {booking.possession.boundaries.south || '-'} | E: {booking.possession.boundaries.east || '-'} | W: {booking.possession.boundaries.west || '-'}
-                    </div>
-                  )}
-                </div>
+        {/* Card 5C: Mutation / Dakhil-Kharij (दाखिल-खारिज) */}
+        {!['PENDING', 'CANCELLED', 'REJECTED'].includes(booking.status) && (
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <Landmark size={16} className="text-teal-700" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                  Mutation / Dakhil-Kharij (दाखिल-खारिज)
+                </h3>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                  booking.mutation?.status === 'MUTATED'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : booking.mutation?.status === 'OBJECTION' || booking.mutation?.status === 'REJECTED'
+                    ? 'bg-rose-50 text-rose-800 border-rose-200'
+                    : booking.mutation?.status === 'APPLIED_PENDING'
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                }`}>
+                  {booking.mutation?.status?.replace(/_/g, ' ') || 'NOT APPLIED'}
+                </span>
+                {!isSponsor && (
+                  <button
+                    onClick={() => {
+                      setLegalModalTab('mutation');
+                      setLegalModalOpen(true);
+                    }}
+                    className="px-2.5 py-1 text-[11px] font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition cursor-pointer"
+                  >
+                    Update
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
+                <span className="text-[10px] font-semibold uppercase text-slate-400 block">Mutation Case No.</span>
+                <span className="font-bold text-slate-800">{booking.mutation?.caseNumber || '-'}</span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
+                <span className="text-[10px] font-semibold uppercase text-slate-400 block">Applied / Order Date</span>
+                <span className="font-bold text-slate-800">
+                  {booking.mutation?.appliedDate ? new Date(booking.mutation.appliedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
+                  {booking.mutation?.mutatedDate ? ` / ${new Date(booking.mutation.mutatedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}` : ''}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
+                <span className="text-[10px] font-semibold uppercase text-slate-400 block">Anchal / Halka (Mauza)</span>
+                <span className="font-bold text-slate-800">
+                  {[booking.mutation?.circleOffice, booking.mutation?.halkaName].filter(Boolean).join(' / ') || '-'}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
+                <span className="text-[10px] font-semibold uppercase text-slate-400 block">Current Officer Stage</span>
+                <span className="font-bold text-slate-800">{booking.mutation?.currentStage || '-'}</span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
+                <span className="text-[10px] font-semibold uppercase text-slate-400 block">Thana / Khata / Khesra</span>
+                <span className="font-bold text-slate-800">
+                  {[booking.mutation?.thanaNumber, booking.mutation?.khataNumber, booking.mutation?.khesraNumber].some(Boolean)
+                    ? `${booking.mutation?.thanaNumber || '-'} / ${booking.mutation?.khataNumber || '-'} / ${booking.mutation?.khesraNumber || '-'}`
+                    : '-'}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
+                <span className="text-[10px] font-semibold uppercase text-slate-400 block">Jamabandi / Bhag / Page</span>
+                <span className="font-bold text-slate-800">
+                  {[booking.mutation?.newJamabandiNumber, booking.mutation?.bhagNumber, booking.mutation?.pageNumber].some(Boolean)
+                    ? `${booking.mutation?.newJamabandiNumber || '-'} / ${booking.mutation?.bhagNumber || '-'} / ${booking.mutation?.pageNumber || '-'}`
+                    : '-'}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
+                <span className="text-[10px] font-semibold uppercase text-slate-400 block">Correction Slip No.</span>
+                <span className="font-bold text-slate-800">{booking.mutation?.correctionSlipNo || '-'}</span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
+                <span className="text-[10px] font-semibold uppercase text-slate-400 block">Mutation Remarks</span>
+                <span className="font-medium text-slate-700">{booking.mutation?.remarks || '-'}</span>
               </div>
             </div>
           </div>
