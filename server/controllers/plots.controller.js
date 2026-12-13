@@ -454,6 +454,19 @@ const rejectBooking = async (req, res, next) => {
   }
 };
 
+const updateBookingLegalRecords = async (req, res, next) => {
+  try {
+    const booking = await plotsService.updateBookingLegalRecords(
+      req.params.id,
+      req.body || {},
+      req.user?._id || req.user?.id || null
+    );
+    ApiResponse.success(res, booking, 'Registration, mutation & possession records updated successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
 const getInstallments = async (req, res, next) => {
   try {
     const installments = await plotsService.getInstallments(req.params.bookingId);
@@ -1540,6 +1553,7 @@ module.exports = {
   getBookingLedger,
   approveBooking,
   rejectBooking,
+  updateBookingLegalRecords,
   getInstallments,
   getPayoutSchedules,
   collectInstallment,

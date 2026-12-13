@@ -7,7 +7,7 @@ import DataTable from '@/components/common/DataTable';
 import { useCustomStyles } from "../admin/attandence/attandencehelper";
 import {
   Edit2, Eye, Trash2, Plus, Search, X,
-  CheckCircle2, XCircle, CreditCard, Clock, FileText, Check
+  CheckCircle2, XCircle, CreditCard, FileText, Check, MoreHorizontal
 } from "lucide-react";
 import { toast } from "../../utils/toast";
 import { swal } from "../../utils/confirmDialog";
@@ -19,7 +19,6 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 import DateInput from "@/components/ui/DateInput";
 import Button from "@/components/ui/Button";
 import Modalbox from "@/components/custommodal/Modalbox";
-import Badge from "@/components/ui/Badge";
 import { usePermission } from "../../utils/CheckPermission";
 import ReceiverBankFields, {
   EMPTY_RECEIVER_BANK,
@@ -35,6 +34,37 @@ const VoucherList = () => {
 
   const profile = useSelector((state) => state.user?.profile);
   const userRole = profile?.role;
+  const [openActionMenuId, setOpenActionMenuId] = useState(null);
+
+  useEffect(() => {
+    if (!openActionMenuId) return undefined;
+    const handleOutsideClick = () => setOpenActionMenuId(null);
+    document.addEventListener("click", handleOutsideClick);
+    return () => document.removeEventListener("click", handleOutsideClick);
+  }, [openActionMenuId]);
+
+  const voucherTableStyles = React.useMemo(
+    () => ({
+      ...themes,
+      rows: {
+        ...(themes?.rows || {}),
+        style: {
+          ...(themes?.rows?.style || {}),
+          minHeight: "58px",
+          backgroundColor: "#ffffff",
+          borderBottom: "1px solid #e2e8f0",
+          transition: "background-color 150ms ease",
+          "&:hover": {
+            backgroundColor: "#f8fafc",
+          },
+        },
+        stripedStyle: {
+          backgroundColor: "#ffffff",
+        },
+      },
+    }),
+    [themes]
+  );
 
   // Granular RBAC permission checks (matches server-side checkPermission middleware)
   // 1=Read, 2=Create, 3=Update, 4=Delete
@@ -639,10 +669,20 @@ const VoucherList = () => {
   const pendingVouchersCount = vouchers.filter(v => v.status === 'PENDING').length;
   const approvedVouchersCount = vouchers.filter(v => v.status === 'APPROVED' || v.status === 'PARTIALLY_PAID').length;
   const totalAmountSum = filteredVouchers.reduce((sum, v) => {
+    if (v.status === 'REJECTED' || v.status === 'CANCELLED') return sum;
     const amt = v.totalAmount || v.entries?.filter(e => e.type === 'DEBIT').reduce((s, e) => s + e.amount, 0) || 0;
     return sum + amt;
   }, 0);
-  const totalPaidSum = filteredVouchers.reduce((sum, v) => sum + (Number(v.paidAmount) || 0), 0);
+  const totalPaidSum = filteredVouchers.reduce((sum, v) => {
+    if (v.status === 'REJECTED' || v.status === 'CANCELLED') return sum;
+    return sum + (Number(v.paidAmount) || 0);
+  }, 0);
+  const totalDueSum = filteredVouchers.reduce((sum, v) => {
+    if (v.status === 'REJECTED' || v.status === 'CANCELLED') return sum;
+    const amt = v.totalAmount || v.entries?.filter(e => e.type === 'DEBIT').reduce((s, e) => s + e.amount, 0) || 0;
+    const paid = Number(v.paidAmount) || 0;
+    return sum + Math.max(amt - paid, 0);
+  }, 0);
 
   // Helper to extract Payment Source (Cash / Bank Account Name)
   const getPaymentSource = (row) => {
@@ -696,70 +736,29 @@ const VoucherList = () => {
     return row.paidAmount > 0 ? "Paid" : null;
   };
 
-  // Status Badge Helper
+  // Status Badge Helper (quiet dot + plain text, sentence case)
   const renderStatusBadge = (status) => {
     const s = status || "APPROVED";
-    switch (s) {
-      case "PENDING":
-        return <Badge variant="warning" dot size="sm">Pending Approval</Badge>;
-      case "APPROVED":
-        return <Badge variant="info" dot size="sm">Approved (Unpaid)</Badge>;
-      case "PARTIALLY_PAID":
-        return <Badge variant="primary" dot size="sm">Partially Paid</Badge>;
-      case "PAID":
-        return <Badge variant="success" dot size="sm">Fully Paid</Badge>;
-      case "REJECTED":
-        return <Badge variant="danger" dot size="sm">Rejected</Badge>;
-      default:
-        return <Badge variant="neutral" size="sm">{s}</Badge>;
-    }
+    const statusMap = {
+      PENDING: { dot: "bg-amber-500", text: "text-amber-700 font-medium", label: "Pending" },
+      APPROVED: { dot: "bg-sky-500", text: "text-slate-700 font-medium", label: "Approved" },
+      PARTIALLY_PAID: { dot: "bg-teal-500", text: "text-slate-700 font-medium", label: "Partially paid" },
+      PAID: { dot: "bg-emerald-500", text: "text-slate-700 font-medium", label: "Fully paid" },
+      REJECTED: { dot: "bg-rose-500", text: "text-rose-700 font-medium", label: "Rejected" },
+    };
+    const cfg = statusMap[s] || { dot: "bg-slate-400", text: "text-slate-600 font-medium", label: s };
+    return (
+      <span className={`inline-flex items-center gap-2 text-xs whitespace-nowrap ${cfg.text}`}>
+        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${cfg.dot}`} />
+        <span>{cfg.label}</span>
+      </span>
+    );
   };
 
   // Columns for Vouchers List
   const voucherColumns = [
     {
-      name: "S.No",
-      selector: (row, index) => index + 1,
-      width: "50px",
-    },
-    {
-      name: (
-        <div className="flex flex-col py-0.5 leading-tight select-none">
-          <div className="flex items-center gap-1.5">
-            <span>Voucher / Date</span>
-          </div>
-          <div className="flex items-center gap-1.5 mt-1 font-sans font-normal normal-case">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleSortKeyChange("date");
-              }}
-              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer ${voucherSortKey === "date"
-                ? "bg-white text-teal-950 shadow-2xs font-bold"
-                : "bg-teal-900/60 text-teal-100 hover:bg-teal-900"
-                }`}
-              title="Sort rows by Voucher Date"
-            >
-              Date
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleSortKeyChange("voucherNo");
-              }}
-              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer ${voucherSortKey === "voucherNo"
-                ? "bg-white text-teal-950 shadow-2xs font-bold"
-                : "bg-teal-900/60 text-teal-100 hover:bg-teal-900"
-                }`}
-              title="Sort rows by INV Number"
-            >
-              INV No
-            </button>
-          </div>
-        </div>
-      ),
+      name: "Voucher",
       selector: (row) => {
         if (voucherSortKey === "date") {
           return row.date ? new Date(row.date).getTime() : (row.createdAt ? new Date(row.createdAt).getTime() : 0);
@@ -774,26 +773,26 @@ const VoucherList = () => {
         }
         return (a.voucherNo || "").localeCompare(b.voucherNo || "", undefined, { numeric: true, sensitivity: 'base' });
       },
-      cell: (row) => (
-        <div className="flex flex-col py-1">
-          <button
-            onClick={() => navigate(`/dashboard/vouchers/${row._id}`)}
-            className="font-mono text-teal-800 hover:text-teal-950 font-bold text-xs hover:underline cursor-pointer text-left leading-tight"
-          >
-            {(row.voucherNo || "").replace(/^(GN-)?INV-/, "INV-")}
-          </button>
-          <span className="text-[11px] text-slate-500 mt-0.5 font-medium leading-tight">
-            {dayjs(row.date || row.createdAt).format("DD MMM YYYY")}
-          </span>
-          {row.createdBy?.name && (
-            <span className="text-[10px] text-slate-400 font-normal leading-tight truncate max-w-[110px]" title={`Created by: ${row.createdBy.name}`}>
-              By: {row.createdBy.name}
+      cell: (row) => {
+        const formattedDate = dayjs(row.date || row.createdAt).format("DD MMM YYYY");
+        const creator = row.createdBy?.name;
+        const metaText = creator ? `${formattedDate} · By: ${creator}` : formattedDate;
+        return (
+          <div className="flex flex-col py-1.5 min-w-0 leading-snug">
+            <button
+              onClick={() => navigate(`/dashboard/vouchers/${row._id}`)}
+              className="text-slate-900 hover:text-teal-700 font-medium text-xs hover:underline cursor-pointer text-left truncate"
+            >
+              {(row.voucherNo || "").replace(/^(GN-)?INV-/, "INV-")}
+            </button>
+            <span className="text-[11px] text-slate-500 mt-0.5 truncate" title={metaText}>
+              {metaText}
             </span>
-          )}
-        </div>
-      ),
+          </div>
+        );
+      },
       sortable: true,
-      width: "145px"
+      width: "190px"
     },
     {
       name: "Ledger",
@@ -808,59 +807,62 @@ const VoucherList = () => {
         const isEmployee = Boolean(row.employeeId);
         const sponsorCode = row.sponsorId?.sponsorCode || row.ledgerId?.empId || "";
         const employeeCode = row.employeeId?.empId || row.ledgerId?.empId || "";
+        const subText = isSponsor
+          ? `Sponsor${sponsorCode ? ` (${sponsorCode})` : ""}`
+          : isEmployee
+          ? `Employee${employeeCode ? ` (${employeeCode})` : ""}`
+          : null;
 
         return (
-          <div className="flex flex-col py-1 min-w-0 max-w-[130px]">
-            <span className="font-semibold text-slate-800 text-xs truncate" title={name}>{name}</span>
-            {isSponsor && (
-              <span
-                className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 w-fit mt-0.5 font-medium whitespace-nowrap truncate max-w-[125px] cursor-help"
-                title={sponsorCode || "Sponsor"}
-              >
-                Sponsor {sponsorCode ? `(${sponsorCode})` : ''}
-              </span>
-            )}
-            {isEmployee && (
-              <span
-                className="text-[10px] text-blue-700 bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5 w-fit mt-0.5 font-medium whitespace-nowrap cursor-help"
-                title={employeeCode || "Employee"}
-              >
-                Employee {employeeCode ? `(${employeeCode})` : ''}
+          <div className="flex flex-col py-1.5 min-w-0 max-w-[170px] leading-snug">
+            <span className="font-medium text-slate-900 text-xs truncate" title={name}>{name}</span>
+            {subText && (
+              <span className="text-[11px] text-slate-500 mt-0.5 truncate" title={subText}>
+                {subText}
               </span>
             )}
           </div>
         );
       },
       sortable: true,
-      width: "140px",
+      width: "175px",
     },
     {
       name: "Amount",
+      right: true,
       selector: (row) => row.totalAmount || row.entries?.filter(e => e.type === 'DEBIT').reduce((s, e) => s + e.amount, 0) || 0,
       cell: (row) => {
         const total = row.totalAmount || row.entries?.filter(e => e.type === 'DEBIT').reduce((s, e) => s + e.amount, 0) || 0;
         const paid = Number(row.paidAmount) || 0;
-        const remaining = row.remainingAmount !== undefined ? Number(row.remainingAmount) : Math.max(total - paid, 0);
         const status = row.status || "APPROVED";
+        const isCancelled = status === "REJECTED" || status === "CANCELLED";
+        const isPartial = !isCancelled && paid > 0 && paid !== total;
+        const isUnpaid = !isCancelled && paid === 0 && total > 0;
 
         return (
-          <div className="flex flex-col py-1">
-            <span className="font-bold text-slate-900 text-xs">₹ {total.toLocaleString('en-IN')}</span>
-            {status === 'REJECTED' ? (
-              <span className="text-[11px] text-rose-600 font-medium">Cancelled</span>
-            ) : (
-              <div className="flex flex-col text-[10.5px] leading-tight mt-0.5">
-                <span className="text-emerald-700 font-medium">Paid: ₹{paid.toLocaleString('en-IN')}</span>
-                {remaining > 0 && status !== 'PENDING' && (
-                  <span className="text-amber-700 font-medium">Due: ₹{remaining.toLocaleString('en-IN')}</span>
-                )}
-              </div>
+          <div className="flex flex-col items-end justify-center py-1.5 text-right tabular-nums" style={{ fontVariantNumeric: 'tabular-nums' }}>
+            <span
+              className={`text-xs font-medium tabular-nums ${
+                isCancelled ? "text-slate-400 line-through" : "text-slate-900"
+              }`}
+            >
+              ₹{total.toLocaleString('en-IN')}
+            </span>
+            {isPartial && (
+              <span className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                ₹{paid.toLocaleString('en-IN')} of ₹{total.toLocaleString('en-IN')}
+              </span>
+            )}
+            {isUnpaid && (
+              <span className="text-[11px] text-amber-700 mt-0.5">
+                Unpaid
+              </span>
             )}
           </div>
         );
       },
       sortable: true,
-      width: "125px"
+      width: "145px"
     },
     {
       name: "Payment Source",
@@ -871,32 +873,26 @@ const VoucherList = () => {
           return <span className="text-slate-400 text-xs">—</span>;
         }
 
-        const isCash = source.toLowerCase().includes("cash");
-        // Split text like "HDFC Bank (4321)" or "Ghanshyam (Cash)" into mainName and subName
         const match = source.match(/^(.*?)\s*\((.*?)\)$/);
         const mainName = match ? match[1].trim() : source;
         const rawSub = match ? match[2].trim() : null;
-        // Avoid redundant duplicate subtitles like "Cash" under "Cash/Bank" or "Cash" under "Cash"
         const subName = (rawSub && rawSub.toLowerCase() !== mainName.toLowerCase()) ? rawSub : null;
 
         return (
-          <div className="flex items-start gap-1.5 py-1 min-w-0 max-w-[145px]" title={source}>
-            <CreditCard size={13} className={`shrink-0 mt-0.5 ${isCash ? "text-emerald-600" : "text-teal-600"}`} />
-            <div className="flex flex-col min-w-0 leading-tight">
-              <span className="truncate font-semibold text-slate-800 text-xs" title={mainName}>
-                {mainName}
+          <div className="flex flex-col py-1.5 min-w-0 max-w-[155px] leading-snug" title={source}>
+            <span className="truncate font-medium text-slate-900 text-xs" title={mainName}>
+              {mainName}
+            </span>
+            {subName && (
+              <span className="text-[11px] text-slate-500 mt-0.5 truncate" title={subName}>
+                {subName}
               </span>
-              {subName && (
-                <span className="text-[10px] text-slate-500 font-medium truncate" title={subName}>
-                  {subName}
-                </span>
-              )}
-            </div>
+            )}
           </div>
         );
       },
       sortable: false,
-      width: "150px"
+      width: "160px"
     },
     {
       name: "Status",
@@ -908,78 +904,123 @@ const VoucherList = () => {
     {
       name: "Narration",
       selector: (row) => row.remarks || "-",
-      wrap: true
+      cell: (row) => {
+        const narration = row.remarks || "-";
+        return (
+          <span
+            className="text-xs text-slate-600 line-clamp-2 leading-snug py-1"
+            title={narration !== "-" ? narration : undefined}
+          >
+            {narration}
+          </span>
+        );
+      },
+      minWidth: "200px",
     },
     {
       name: "Actions",
-      width: "110px",
+      width: "95px",
       cell: (row) => {
         const isManual = row.referenceType === "MANUAL";
         const status = row.status || "APPROVED";
+        const canApproveRow = canApproveVoucher && status === "PENDING";
+        const canPayRow = canCreate && (status === "APPROVED" || status === "PARTIALLY_PAID");
+        const canEditRow = canUpdate && isManual;
+        const canDeleteRow = canDelete || import.meta.env.DEV;
+        const hasSecondaryActions = canApproveRow || canPayRow || canEditRow || canDeleteRow;
+        const isMenuOpen = openActionMenuId === row._id;
 
         return (
-          <div className="flex gap-1 items-center flex-wrap">
-            {/* View Details — always visible for anyone with read access */}
+          <div className="relative flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+            {/* Primary Action: View */}
             <button
               title="View Details"
               onClick={() => navigate(`/dashboard/vouchers/${row._id}`)}
-              className="p-1 rounded text-slate-500 hover:text-teal-700 hover:bg-teal-50 transition cursor-pointer"
+              className="p-1.5 rounded-md text-slate-500 hover:text-teal-700 hover:bg-slate-100 transition-colors cursor-pointer"
             >
               <Eye size={15} />
             </button>
 
-            {/* Approve & Reject — strictly for manager/admin roles with update permission (voucher:3) */}
-            {canApproveVoucher && status === "PENDING" && (
-              <>
+            {/* Secondary Actions Overflow Menu */}
+            {hasSecondaryActions && (
+              <div className="relative">
                 <button
-                  title="Review & Approve"
-                  onClick={() => handleOpenApprove(row)}
-                  className="p-1 rounded text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 transition cursor-pointer"
+                  type="button"
+                  title="More actions"
+                  onClick={() => setOpenActionMenuId(isMenuOpen ? null : row._id)}
+                  className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                 >
-                  <CheckCircle2 size={15} />
+                  <MoreHorizontal size={15} />
                 </button>
-                <button
-                  title="Reject Voucher"
-                  onClick={() => handleOpenReject(row)}
-                  className="p-1 rounded text-rose-600 hover:text-rose-800 hover:bg-rose-50 transition cursor-pointer"
-                >
-                  <XCircle size={15} />
-                </button>
-              </>
-            )}
 
-            {/* Record Payment — only if canCreate (voucher:2) */}
-            {canCreate && (status === "APPROVED" || status === "PARTIALLY_PAID") && (
-              <button
-                title="Record / Disburse Payment"
-                onClick={() => handleOpenPayment(row)}
-                className="p-1 rounded text-teal-700 hover:text-teal-900 hover:bg-teal-50 transition cursor-pointer flex items-center gap-0.5 text-xs font-semibold px-1.5 bg-teal-50/80 border border-teal-200/60"
-              >
-                <CreditCard size={13} />
-                <span>Pay</span>
-              </button>
-            )}
+                {isMenuOpen && (
+                  <div className="absolute right-0 top-full mt-1 w-44 bg-white border border-slate-200 rounded-lg shadow-sm py-1 z-30">
+                    {canApproveRow && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenActionMenuId(null);
+                            handleOpenApprove(row);
+                          }}
+                          className="w-full px-3 py-1.5 text-left text-xs font-medium text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                        >
+                          <CheckCircle2 size={14} /> Review &amp; Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenActionMenuId(null);
+                            handleOpenReject(row);
+                          }}
+                          className="w-full px-3 py-1.5 text-left text-xs font-medium text-amber-700 hover:bg-amber-50 flex items-center gap-2 cursor-pointer"
+                        >
+                          <XCircle size={14} /> Reject Voucher
+                        </button>
+                      </>
+                    )}
 
-            {/* Edit — for manual vouchers when user has voucher:3 (Update) permission */}
-            {canUpdate && isManual && (
-              <button
-                title="Edit Voucher"
-                onClick={() => handleOpenEdit(row)}
-                className="p-1 rounded text-slate-500 hover:text-teal-700 hover:bg-teal-50 transition cursor-pointer"
-              >
-                <Edit2 size={15} />
-              </button>
-            )}
+                    {canPayRow && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenActionMenuId(null);
+                          handleOpenPayment(row);
+                        }}
+                        className="w-full px-3 py-1.5 text-left text-xs font-medium text-teal-700 hover:bg-teal-50 flex items-center gap-2 cursor-pointer"
+                      >
+                        <CreditCard size={14} /> Record Payment
+                      </button>
+                    )}
 
-            {/* Delete — when user has voucher:4 (Delete) permission (or in dev mode) */}
-            {(canDelete || import.meta.env.DEV) && (
-              <button
-                title="Delete Voucher"
-                onClick={() => handleDeleteVoucher(row._id)}
-                className="p-1 rounded text-slate-500 hover:text-red-700 hover:bg-red-50 transition cursor-pointer"
-              >
-                <Trash2 size={15} />
-              </button>
+                    {canEditRow && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenActionMenuId(null);
+                          handleOpenEdit(row);
+                        }}
+                        className="w-full px-3 py-1.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                      >
+                        <Edit2 size={14} /> Edit Voucher
+                      </button>
+                    )}
+
+                    {canDeleteRow && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenActionMenuId(null);
+                          handleDeleteVoucher(row._id);
+                        }}
+                        className="w-full px-3 py-1.5 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer border-t border-slate-100 mt-0.5 pt-1.5"
+                      >
+                        <Trash2 size={14} /> Delete Voucher
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         );
@@ -1050,41 +1091,41 @@ const VoucherList = () => {
   });
 
   return (
-    <div className="w-full max-w-7xl mx-auto p-2 md:p-6 space-y-6">
-      {/* Header section with Stats Card */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
-          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+    <div className="w-full max-w-7xl mx-auto p-3 md:p-6 space-y-4">
+      {/* Unified 3-column Summary Strip */}
+      <div className="bg-white rounded-lg border border-slate-200 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+        <div className="px-4 py-3.5 flex flex-col justify-between">
+          <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
             {activeTab === "vouchers" ? "Total Vouchers" : "Total Custom Ledgers"}
           </span>
-          <span className="text-2xl font-black text-slate-800 mt-1">
+          <span className="text-xl font-semibold tracking-tight text-slate-900 tabular-nums mt-1">
             {activeTab === "vouchers" ? vouchers.length : customLedgers.length}
           </span>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
-          <span className="text-xs font-bold text-amber-600 uppercase tracking-wider flex items-center gap-1">
-            <Clock size={14} /> Pending Approval
+        <div className="px-4 py-3.5 flex flex-col justify-between">
+          <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+            Pending Approval
           </span>
-          <span className="text-2xl font-black text-amber-700 mt-1">
+          <span className={`text-xl font-semibold tracking-tight tabular-nums mt-1 ${pendingVouchersCount > 0 ? 'text-amber-700' : 'text-slate-900'}`}>
             {pendingVouchersCount}
           </span>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Amount</span>
-            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/60 rounded px-1.5 py-0.5">
-              Paid: ₹ {totalPaidSum.toLocaleString('en-IN')}
+        <div className="px-4 py-3.5 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Total Amount</span>
+            <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/70 rounded px-1.5 py-0.5 tabular-nums">
+              Paid: ₹{totalPaidSum.toLocaleString('en-IN')}
             </span>
           </div>
-          <div className="mt-1 flex items-baseline justify-between">
-            <span className="text-2xl font-black text-slate-800">
-              ₹ {totalAmountSum.toLocaleString('en-IN')}
+          <div className="mt-1 flex items-baseline justify-between gap-2">
+            <span className="text-xl font-semibold tracking-tight text-slate-900 tabular-nums">
+              ₹{totalAmountSum.toLocaleString('en-IN')}
             </span>
-            {totalAmountSum - totalPaidSum > 0 && (
-              <span className="text-xs font-semibold text-amber-700">
-                Due: ₹ {(totalAmountSum - totalPaidSum).toLocaleString('en-IN')}
+            {totalDueSum > 0 && (
+              <span className="text-xs font-medium text-amber-700 tabular-nums">
+                Due: ₹{totalDueSum.toLocaleString('en-IN')}
               </span>
             )}
           </div>
@@ -1092,13 +1133,13 @@ const VoucherList = () => {
       </div>
 
       {/* Main Container */}
-      <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-lg border border-slate-200 overflow-visible">
         {/* Main Tabs System */}
-        <div className="flex flex-wrap items-center justify-between border-b border-slate-200 px-6 pt-3 gap-3 bg-slate-50/50">
-          <div className="flex gap-2">
+        <div className="flex flex-wrap items-center justify-between border-b border-slate-200 px-5 pt-2.5 gap-3 bg-slate-50/60 rounded-t-lg">
+          <div className="flex gap-1">
             <button
-              className={`py-2.5 px-4 font-bold border-b-2 text-sm transition-all outline-none cursor-pointer ${activeTab === "vouchers"
-                ? "border-teal-700 text-teal-800"
+              className={`py-2.5 px-3.5 font-medium border-b-2 text-xs sm:text-sm transition-colors outline-none cursor-pointer ${activeTab === "vouchers"
+                ? "border-teal-700 text-teal-800 font-semibold"
                 : "border-transparent text-slate-500 hover:text-slate-800"
                 }`}
               onClick={() => handleTabChange("vouchers")}
@@ -1106,8 +1147,8 @@ const VoucherList = () => {
               Vouchers List
             </button>
             <button
-              className={`py-2.5 px-4 font-bold border-b-2 text-sm transition-all outline-none cursor-pointer ${activeTab === "ledgers"
-                ? "border-teal-700 text-teal-800"
+              className={`py-2.5 px-3.5 font-medium border-b-2 text-xs sm:text-sm transition-colors outline-none cursor-pointer ${activeTab === "ledgers"
+                ? "border-teal-700 text-teal-800 font-semibold"
                 : "border-transparent text-slate-500 hover:text-slate-800"
                 }`}
               onClick={() => handleTabChange("ledgers")}
@@ -1116,8 +1157,8 @@ const VoucherList = () => {
             </button>
             <button
               onClick={() => handleTabChange("report")}
-              className={`py-2.5 px-4 font-bold border-b-2 text-sm transition-all outline-none cursor-pointer ${activeTab === "report"
-                ? "border-teal-700 text-teal-800"
+              className={`py-2.5 px-3.5 font-medium border-b-2 text-xs sm:text-sm transition-colors outline-none cursor-pointer ${activeTab === "report"
+                ? "border-teal-700 text-teal-800 font-semibold"
                 : "border-transparent text-slate-500 hover:text-slate-800"
                 }`}
             >
@@ -1152,89 +1193,100 @@ const VoucherList = () => {
           </div>
         </div>
 
-        {/* Voucher Status Filter Pills (Only on Vouchers tab) */}
+        {/* Voucher Status Underline Tabs (Only on Vouchers tab, hides 0-count tabs except All) */}
         {activeTab === "vouchers" && (
-          <div className="flex items-center gap-1.5 px-6 py-2.5 bg-slate-100/60 border-b border-slate-200/70 overflow-x-auto">
-            <span className="text-xs font-bold text-slate-500 mr-2 uppercase tracking-wider whitespace-nowrap">
-              Status:
-            </span>
+          <div className="flex items-center gap-4 px-5 border-b border-slate-200 bg-white overflow-x-auto">
             {[
               { label: "All", value: "all", count: vouchers.length },
-              { label: "Pending Approval", value: "PENDING", count: pendingVouchersCount },
-              { label: "Approved / Unpaid", value: "APPROVED", count: vouchers.filter(v => v.status === 'APPROVED').length },
-              { label: "Partially Paid", value: "PARTIALLY_PAID", count: vouchers.filter(v => v.status === 'PARTIALLY_PAID').length },
-              { label: "Fully Paid", value: "PAID", count: vouchers.filter(v => v.status === 'PAID').length },
+              { label: "Pending", value: "PENDING", count: pendingVouchersCount },
+              { label: "Approved", value: "APPROVED", count: vouchers.filter(v => v.status === 'APPROVED').length },
+              { label: "Partially paid", value: "PARTIALLY_PAID", count: vouchers.filter(v => v.status === 'PARTIALLY_PAID').length },
+              { label: "Fully paid", value: "PAID", count: vouchers.filter(v => v.status === 'PAID').length },
               { label: "Rejected", value: "REJECTED", count: vouchers.filter(v => v.status === 'REJECTED').length },
-            ].map(tab => (
-              <button
-                key={tab.value}
-                onClick={() => setStatusFilter(tab.value)}
-                className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${statusFilter === tab.value
-                  ? "bg-teal-700 text-white shadow-xs"
-                  : "bg-white text-slate-600 hover:bg-slate-200/70 border border-slate-200"
+            ]
+              .filter((tab) => tab.value === "all" || tab.count > 0)
+              .map((tab) => (
+                <button
+                  key={tab.value}
+                  onClick={() => setStatusFilter(tab.value)}
+                  className={`py-2.5 border-b-2 text-xs transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                    statusFilter === tab.value
+                      ? "border-teal-700 text-teal-800 font-semibold"
+                      : "border-transparent text-slate-500 hover:text-slate-800 font-medium"
                   }`}
-              >
-                <span>{tab.label}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${statusFilter === tab.value
-                  ? "bg-white/20 text-white"
-                  : "bg-slate-100 text-slate-600"
-                  }`}>
-                  {tab.count}
-                </span>
-              </button>
-            ))}
+                >
+                  <span>{tab.label}</span>
+                  <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                    {tab.count}
+                  </span>
+                </button>
+              ))}
           </div>
         )}
 
-        {/* Filter and Search Bar (Vouchers & Manage Custom Ledgers tabs) */}
+        {/* Filter and Search Bar (Unified 40px height inputs, consistent border & radius) */}
         {activeTab !== "report" && (
-        <div className="p-4 border-b border-slate-100 flex flex-col gap-3">
+        <div className="p-4 border-b border-slate-200 bg-slate-50/40 flex flex-col gap-3">
           {activeTab === "vouchers" ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-              <div className="sm:col-span-2 lg:col-span-5">
-                <Input
-                  size="sm"
-                  label="Search"
-                  startIcon={Search}
-                  placeholder="Search Voucher No, Ledger, Narration..."
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                />
-              </div>
-              <div className="lg:col-span-2">
-                <DateInput
-                  size="sm"
-                  label="Start Date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                />
-              </div>
-              <div className="lg:col-span-2">
-                <DateInput
-                  size="sm"
-                  label="End Date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                />
-              </div>
-              <div className="lg:col-span-3 flex items-end gap-2">
-                <div className="flex-1 min-w-0">
-                  <Select
-                    size="sm"
-                    label="Source Type"
-                    options={[
-                      { label: "All Vouchers", value: "all" },
-                      { label: "Manual Receipts", value: "MANUAL" },
-                      { label: "System Generated", value: "SYSTEM" },
-                    ]}
-                    value={selectedReferenceType}
-                    onChange={(e) => setSelectedReferenceType(e.target.value)}
+              <div className="sm:col-span-2 lg:col-span-4">
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">Search</label>
+                <div className="relative">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Search Voucher No, Ledger, Narration..."
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    className="w-full h-10 pl-8 pr-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
                   />
                 </div>
+              </div>
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">Start Date</label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="w-full h-10 px-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                />
+              </div>
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">End Date</label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="w-full h-10 px-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                />
+              </div>
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">Source Type</label>
+                <select
+                  value={selectedReferenceType}
+                  onChange={(e) => setSelectedReferenceType(e.target.value)}
+                  className="w-full h-10 px-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                >
+                  <option value="all">All Vouchers</option>
+                  <option value="MANUAL">Manual Receipts</option>
+                  <option value="SYSTEM">System Generated</option>
+                </select>
+              </div>
+              <div className="lg:col-span-2 flex items-end gap-2">
+                <div className="flex-1 min-w-0">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Sort By</label>
+                  <select
+                    value={voucherSortKey}
+                    onChange={(e) => handleSortKeyChange(e.target.value)}
+                    className="w-full h-10 px-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                  >
+                    <option value="date">Voucher Date</option>
+                    <option value="voucherNo">INV Number</option>
+                  </select>
+                </div>
                 {(startDate || endDate || selectedReferenceType !== "all" || statusFilter !== "all" || searchText.trim()) && (
-                  <Button
-                    size="sm"
-                    variant="outline"
+                  <button
+                    type="button"
                     onClick={() => {
                       setStartDate("");
                       setEndDate("");
@@ -1243,21 +1295,22 @@ const VoucherList = () => {
                       setSearchText("");
                     }}
                     title="Clear Filters"
-                    className="shrink-0"
+                    className="h-10 w-10 shrink-0 flex items-center justify-center bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 rounded-lg transition-colors cursor-pointer"
                   >
                     <X size={14} />
-                  </Button>
+                  </button>
                 )}
               </div>
             </div>
           ) : (
-            <div className="w-full md:w-80">
-              <Input
-                size="sm"
-                startIcon={Search}
+            <div className="w-full md:w-80 relative">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <input
+                type="text"
                 placeholder="Search Custom Ledgers..."
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
+                className="w-full h-10 pl-8 pr-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
               />
             </div>
           )}
@@ -1265,13 +1318,14 @@ const VoucherList = () => {
         )}
 
         {/* Data Table / Tab Body */}
-        <div className="overflow-hidden">
+        <div className="overflow-visible">
           {activeTab === "vouchers" ? (
             <DataTable
               columns={voucherColumns}
               data={filteredVouchers}
               pagination
-              customStyles={themes}
+              customStyles={voucherTableStyles}
+              striped={false}
               highlightOnHover
               progressPending={loading}
               progressComponent={<Loader />}

@@ -19,6 +19,7 @@ import DeleteBookingModal from './components/DeleteBookingModal';
 import SponsorLedgerModal from './components/SponsorLedgerModal';
 import RevisionsAuditModal from './components/RevisionsAuditModal';
 import GenerateAgreementModal from './components/GenerateAgreementModal';
+import RegistrationMutationModal from './components/RegistrationMutationModal';
 import ReportFilterBar from './components/ReportFilterBar';
 
 const PlotReports = () => {
@@ -49,6 +50,7 @@ const PlotReports = () => {
 
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [legalModalBooking, setLegalModalBooking] = useState(null);
 
   // Search & Filter States
   const [searchTerm, setSearchTerm] = useState('');
@@ -510,6 +512,7 @@ const PlotReports = () => {
         openRevisionsModal,
         openDeleteBookingModal,
         onOpenGenerateAgreementModal: (b) => setAgreementModalBooking(b),
+        onOpenLegalModal: (b) => setLegalModalBooking(b),
         deletingId,
         canUpdate,
         canDelete,
@@ -810,6 +813,21 @@ const PlotReports = () => {
         booking={agreementModalBooking}
         bookingType="PLOT"
         onSuccess={(updatedBooking) => {
+          setData((prev) =>
+            Array.isArray(prev)
+              ? prev.map((b) => (b._id === updatedBooking._id ? { ...b, ...updatedBooking } : b))
+              : prev
+          );
+        }}
+      />
+
+      {/* Bihar Registry, Mutation & Land Position Modal */}
+      <RegistrationMutationModal
+        open={Boolean(legalModalBooking)}
+        onClose={() => setLegalModalBooking(null)}
+        booking={legalModalBooking}
+        onSuccess={(updatedBooking) => {
+          if (!updatedBooking?._id) return;
           setData((prev) =>
             Array.isArray(prev)
               ? prev.map((b) => (b._id === updatedBooking._id ? { ...b, ...updatedBooking } : b))

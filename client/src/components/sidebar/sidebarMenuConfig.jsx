@@ -190,7 +190,6 @@ export const getSidebarMenuConfig = ({ role, company, user }) => {
           roles: ['sponsor'],
         },
         { menu: 'My Plot Bookings', link: '/dashboard/my-bookings', icon: <Building2 size={20} />, roles: ['sponsor'] },
-        { menu: 'Plot Availability', link: '/dashboard/plot-availability', icon: <Grid3X3 size={20} />, roles: ['sponsor'] },
         {
           menu: 'Plan & Commission',
           icon: <Award size={20} />,
@@ -200,6 +199,7 @@ export const getSidebarMenuConfig = ({ role, company, user }) => {
             { menu: 'Commission', link: '/dashboard/my-commission-rates', roles: ['sponsor'] },
           ],
         },
+        { menu: 'Plot Availability', link: '/dashboard/plot-availability', icon: <Grid3X3 size={20} />, roles: ['sponsor'] },
         { menu: 'Price Calculator', link: '/dashboard/price-calculator', icon: <Calculator size={20} />, roles: ['sponsor'] },
         { menu: 'Business Report', link: '/dashboard/my-business', icon: <TrendingUp size={20} />, roles: ['sponsor'] },
         { menu: 'All Plot Report', link: '/dashboard/broker-plots', icon: <FileText size={20} />, roles: ['broker'] },

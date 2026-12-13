@@ -3021,6 +3021,144 @@ class PlotBookingService {
       throw error;
     }
   }
+
+  /**
+   * Update Bihar post-sale legal lifecycle records (Registration / Kewala, Mutation / Dakhil-Kharij, Possession & Site Position).
+   */
+  async updateBookingLegalRecords(bookingId, data, userId) {
+    const booking = await PlotBooking.findById(bookingId);
+    if (!booking) throw ApiError.notFound('Plot booking not found');
+
+    if (['CANCELLED', 'REJECTED', 'PENDING'].includes(booking.status)) {
+      throw ApiError.badRequest(`Legal records cannot be updated for a ${booking.status} booking.`);
+    }
+
+    const now = new Date();
+
+    if (data.registration && typeof data.registration === 'object') {
+      const r = data.registration;
+      const validRegStatuses = ['NOT_REGISTERED', 'IN_PROGRESS', 'REGISTERED'];
+      const nextRegStatus = validRegStatuses.includes(r.status)
+        ? r.status
+        : (booking.registration?.status || 'NOT_REGISTERED');
+
+      booking.registration = {
+        ...(booking.registration?.toObject ? booking.registration.toObject() : (booking.registration || {})),
+        status: nextRegStatus,
+        deedNumber: r.deedNumber !== undefined ? String(r.deedNumber).trim().toUpperCase() : (booking.registration?.deedNumber || ''),
+        deedDate: r.deedDate ? new Date(r.deedDate) : (r.deedDate === '' || r.deedDate === null ? null : booking.registration?.deedDate || null),
+        serialNumber: r.serialNumber !== undefined ? String(r.serialNumber).trim() : (booking.registration?.serialNumber || ''),
+        bookNumber: r.bookNumber !== undefined ? String(r.bookNumber).trim() : (booking.registration?.bookNumber || ''),
+        volumeNumber: r.volumeNumber !== undefined ? String(r.volumeNumber).trim() : (booking.registration?.volumeNumber || ''),
+        pageNumber: r.pageNumber !== undefined ? String(r.pageNumber).trim() : (booking.registration?.pageNumber || ''),
+        registryOffice: r.registryOffice !== undefined ? String(r.registryOffice).trim() : (booking.registration?.registryOffice || ''),
+        stampDuty: r.stampDuty !== undefined ? Math.max(0, Number(r.stampDuty) || 0) : (booking.registration?.stampDuty || 0),
+        registrationFee: r.registrationFee !== undefined ? Math.max(0, Number(r.registrationFee) || 0) : (booking.registration?.registrationFee || 0),
+        executantName: r.executantName !== undefined ? String(r.executantName).trim() : (booking.registration?.executantName || ''),
+        claimantName: r.claimantName !== undefined ? String(r.claimantName).trim() : (booking.registration?.claimantName || ''),
+        deedDocumentUrl: r.deedDocumentUrl !== undefined ? String(r.deedDocumentUrl).trim() : (booking.registration?.deedDocumentUrl || ''),
+        remarks: r.remarks !== undefined ? String(r.remarks).trim() : (booking.registration?.remarks || ''),
+        updatedAt: now,
+        updatedBy: userId || null,
+      };
+
+      // Sync linked Plot status between BOOKED and REGISTERED
+      const linkedPlotIds = getBookingPlotIds(booking);
+      if (linkedPlotIds.length > 0) {
+        if (nextRegStatus === 'REGISTERED') {
+          await Plot.updateMany(
+            { _id: { $in: linkedPlotIds }, status: { $in: ['BOOKED', 'REGISTERED'] } },
+            { $set: { status: 'REGISTERED' } }
+          );
+        } else {
+          await Plot.updateMany(
+            { _id: { $in: linkedPlotIds }, status: 'REGISTERED' },
+            { $set: { status: 'BOOKED' } }
+          );
+        }
+      }
+    }
+
+    if (data.mutation && typeof data.mutation === 'object') {
+      const m = data.mutation;
+      const validMutStatuses = ['NOT_APPLIED', 'APPLIED_PENDING', 'OBJECTION', 'MUTATED', 'REJECTED'];
+      const nextMutStatus = validMutStatuses.includes(m.status)
+        ? m.status
+        : (booking.mutation?.status || 'NOT_APPLIED');
+
+      booking.mutation = {
+        ...(booking.mutation?.toObject ? booking.mutation.toObject() : (booking.mutation || {})),
+        status: nextMutStatus,
+        caseNumber: m.caseNumber !== undefined ? String(m.caseNumber).trim().toUpperCase() : (booking.mutation?.caseNumber || ''),
+        appliedDate: m.appliedDate ? new Date(m.appliedDate) : (m.appliedDate === '' || m.appliedDate === null ? null : booking.mutation?.appliedDate || null),
+        mutatedDate: m.mutatedDate ? new Date(m.mutatedDate) : (m.mutatedDate === '' || m.mutatedDate === null ? null : booking.mutation?.mutatedDate || null),
+        circleOffice: m.circleOffice !== undefined ? String(m.circleOffice).trim() : (booking.mutation?.circleOffice || ''),
+        halkaName: m.halkaName !== undefined ? String(m.halkaName).trim() : (booking.mutation?.halkaName || ''),
+        thanaNumber: m.thanaNumber !== undefined ? String(m.thanaNumber).trim() : (booking.mutation?.thanaNumber || ''),
+        khataNumber: m.khataNumber !== undefined ? String(m.khataNumber).trim() : (booking.mutation?.khataNumber || ''),
+        khesraNumber: m.khesraNumber !== undefined ? String(m.khesraNumber).trim() : (booking.mutation?.khesraNumber || ''),
+        newJamabandiNumber: m.newJamabandiNumber !== undefined ? String(m.newJamabandiNumber).trim() : (booking.mutation?.newJamabandiNumber || ''),
+        bhagNumber: m.bhagNumber !== undefined ? String(m.bhagNumber).trim() : (booking.mutation?.bhagNumber || ''),
+        pageNumber: m.pageNumber !== undefined ? String(m.pageNumber).trim() : (booking.mutation?.pageNumber || ''),
+        correctionSlipNo: m.correctionSlipNo !== undefined ? String(m.correctionSlipNo).trim() : (booking.mutation?.correctionSlipNo || ''),
+        currentStage: m.currentStage !== undefined ? String(m.currentStage).trim() : (booking.mutation?.currentStage || ''),
+        remarks: m.remarks !== undefined ? String(m.remarks).trim() : (booking.mutation?.remarks || ''),
+        updatedAt: now,
+        updatedBy: userId || null,
+      };
+    }
+
+    if (data.possession && typeof data.possession === 'object') {
+      const p = data.possession;
+      const validPosStatuses = ['NOT_HANDED_OVER', 'DEMARCATION_DONE', 'HANDED_OVER'];
+      const validBoundaryStatuses = ['NONE', 'PILLAR_DEMARCATION', 'FENCED', 'BOUNDARY_WALL'];
+      const validLandNatures = ['RESIDENTIAL', 'COMMERCIAL', 'AGRICULTURAL', 'MIXED'];
+
+      const prevBoundaries = booking.possession?.boundaries || {};
+      const nextBoundaries = p.boundaries && typeof p.boundaries === 'object'
+        ? {
+            north: p.boundaries.north !== undefined ? String(p.boundaries.north).trim() : (prevBoundaries.north || ''),
+            south: p.boundaries.south !== undefined ? String(p.boundaries.south).trim() : (prevBoundaries.south || ''),
+            east: p.boundaries.east !== undefined ? String(p.boundaries.east).trim() : (prevBoundaries.east || ''),
+            west: p.boundaries.west !== undefined ? String(p.boundaries.west).trim() : (prevBoundaries.west || ''),
+          }
+        : prevBoundaries;
+
+      booking.possession = {
+        ...(booking.possession?.toObject ? booking.possession.toObject() : (booking.possession || {})),
+        status: validPosStatuses.includes(p.status) ? p.status : (booking.possession?.status || 'NOT_HANDED_OVER'),
+        possessionDate: p.possessionDate ? new Date(p.possessionDate) : (p.possessionDate === '' || p.possessionDate === null ? null : booking.possession?.possessionDate || null),
+        boundaryStatus: validBoundaryStatuses.includes(p.boundaryStatus) ? p.boundaryStatus : (booking.possession?.boundaryStatus || 'NONE'),
+        landNature: validLandNatures.includes(p.landNature) ? p.landNature : (booking.possession?.landNature || 'RESIDENTIAL'),
+        roadWidth: p.roadWidth !== undefined ? String(p.roadWidth).trim() : (booking.possession?.roadWidth || ''),
+        siteLocation: p.siteLocation !== undefined ? String(p.siteLocation).trim() : (booking.possession?.siteLocation || ''),
+        boundaries: nextBoundaries,
+        mapLocationUrl: p.mapLocationUrl !== undefined ? String(p.mapLocationUrl).trim() : (booking.possession?.mapLocationUrl || ''),
+        remarks: p.remarks !== undefined ? String(p.remarks).trim() : (booking.possession?.remarks || ''),
+        updatedAt: now,
+        updatedBy: userId || null,
+      };
+    }
+
+    await booking.save();
+
+    await PlotAuditLog.create({
+      action: 'UPDATE_BOOKING_LEGAL_RECORDS',
+      modelName: 'PlotBooking',
+      documentId: booking._id,
+      userId: userId || null,
+      details: {
+        bookingNumber: booking.bookingNumber,
+        registrationStatus: booking.registration?.status,
+        deedNumber: booking.registration?.deedNumber,
+        mutationStatus: booking.mutation?.status,
+        caseNumber: booking.mutation?.caseNumber,
+        possessionStatus: booking.possession?.status,
+      },
+    });
+
+    return this.getBookingById(booking._id);
+  }
 }
 
 module.exports = new PlotBookingService();

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, BookOpen, Receipt, Printer, ScrollText, Edit3, History, Calculator, Trash2 } from 'lucide-react';
+import { Eye, BookOpen, Receipt, Printer, ScrollText, Edit3, History, Calculator, Trash2, Landmark } from 'lucide-react';
 import { toast } from '@/utils/toast';
 import { getBookingPlotNumbers, getBookingPlotArea } from '@/utils/plotBookingHelpers';
 
@@ -10,6 +10,7 @@ export const getBookingColumns = ({
   openDeleteBookingModal,
   openBookingLedgerModal: _openBookingLedgerModal,
   onOpenGenerateAgreementModal,
+  onOpenLegalModal,
   deletingId,
   canUpdate = true,
   canDelete = false,
@@ -158,13 +159,48 @@ export const getBookingColumns = ({
         dot: 'bg-slate-400',
       };
 
+      const regStatus = row.registration?.status;
+      const mutStatus = row.mutation?.status;
+      const posStatus = row.possession?.status;
+
       return (
-        <span
-          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${style.bg} ${style.text} border ${style.border} shadow-2xs`}
-        >
-          <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
-          {row.status}
-        </span>
+        <div className="flex flex-col items-start gap-1 py-1">
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${style.bg} ${style.text} border ${style.border} shadow-2xs`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
+            {row.status}
+          </span>
+          {(regStatus === 'REGISTERED' || ['APPLIED_PENDING', 'OBJECTION', 'MUTATED'].includes(mutStatus) || posStatus === 'HANDED_OVER') && (
+            <div className="flex flex-wrap gap-1">
+              {regStatus === 'REGISTERED' && (
+                <span className="px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[9px] font-semibold">
+                  Reg #{row.registration?.deedNumber || 'Done'}
+                </span>
+              )}
+              {mutStatus === 'MUTATED' && (
+                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[9px] font-semibold">
+                  Mutated
+                </span>
+              )}
+              {mutStatus === 'APPLIED_PENDING' && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-semibold">
+                  Mut: Pending
+                </span>
+              )}
+              {mutStatus === 'OBJECTION' && (
+                <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[9px] font-semibold">
+                  Mut: Objection
+                </span>
+              )}
+              {posStatus === 'HANDED_OVER' && (
+                <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 text-[9px] font-semibold">
+                  Possession
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       );
     },
     sortable: true,
@@ -349,6 +385,17 @@ export const getBookingColumns = ({
                   {b.revisionCount}
                 </span>
               )}
+            </button>
+          )}
+
+          {/* 7b. Registry, Mutation & Land Position (Bihar) */}
+          {canUpdate && !isInactive && onOpenLegalModal && (
+            <button
+              onClick={() => onOpenLegalModal(b)}
+              title="Registry (Kewala), Mutation (Dakhil-Kharij) & Possession Details"
+              className="w-7 h-7 flex items-center justify-center bg-teal-50 hover:bg-teal-100 text-teal-800 rounded-lg transition cursor-pointer border border-teal-200 shadow-2xs hover:border-teal-400"
+            >
+              <Landmark size={14} />
             </button>
           )}
 

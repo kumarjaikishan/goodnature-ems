@@ -379,7 +379,7 @@ class PlotInventoryService {
         ],
         status: { $ne: 'CANCELLED' },
       })
-        .select('bookingNumber customerName customerMobile sponsorName landSourcing status bookingDate plotId plotIds')
+        .select('bookingNumber agreementNumber agreementDate customerName customerMobile sponsorName landSourcing status bookingDate plotId plotIds')
         .populate('customerId', 'name mobile customerId customerCode')
         .lean();
 
@@ -401,6 +401,8 @@ class PlotInventoryService {
             customerName: b.customerId?.name || b.customerName,
             customerMobile: b.customerId?.mobile || b.customerMobile,
             customerCode: b.customerId?.customerCode || b.customerId?.customerId,
+            agreementNumber: b.agreementNumber || '',
+            agreementDate: b.agreementDate || null,
             landSourcing: b.landSourcing || [],
             status: b.status,
             bookingDate: b.bookingDate,

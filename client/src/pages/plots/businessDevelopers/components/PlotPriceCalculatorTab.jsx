@@ -1,18 +1,20 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Calculator,
   Sliders,
   Sparkles,
   TrendingUp,
   TrendingDown,
-  Lock,
-  Calendar,
   CheckCircle2,
-  DollarSign,
-  ArrowRight
+  Search,
+  MapPin,
+  X,
+  ChevronRight,
 } from 'lucide-react';
 import api from '../../../../api/axios';
 import PageLoader from '../../../../components/common/PageLoader';
+import Modalbox from '../../../../components/custommodal/Modalbox';
 
 const generateDefaultScaleSlabs = () => {
   const list = [];
@@ -35,20 +37,34 @@ const generateDefaultScaleSlabs = () => {
 };
 
 export const PlotPriceCalculatorTab = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [rateConfig, setRateConfig] = useState(null);
   const [emiTenureSlabs, setEmiTenureSlabs] = useState([]);
+  const [plots, setPlots] = useState([]);
+
+  // Plot picker modal state
+  const [plotModalOpen, setPlotModalOpen] = useState(false);
+  const [plotSearch, setPlotSearch] = useState('');
+  const [selectedPlot, setSelectedPlot] = useState(null);
 
   // Calculator inputs
-  const [plotArea, setPlotArea] = useState(1200); // Sq.Ft.
   const [baseSqFtRate, setBaseSqFtRate] = useState(1250); // Fixed from Admin Settings (₹ / Sq.Ft.)
   const [selectedTenure, setSelectedTenure] = useState(0); // 0 = One-Time / All Downpayment (20% Discount)
+
+  const plotArea = useMemo(() => {
+    if (!selectedPlot) return 0;
+    return Number(selectedPlot.plotSize || selectedPlot.seriesId?.plotArea || 0);
+  }, [selectedPlot]);
 
   useEffect(() => {
     const fetchConfig = async () => {
       try {
-        const res = await api.get('/plots/rate-config');
-        const data = res.data?.data || res.data || {};
+        const [rateRes, plotsRes] = await Promise.all([
+          api.get('/plots/rate-config').catch(() => ({ data: {} })),
+          api.get('/plots?limit=5000&unhiddenOnly=true').catch(() => ({ data: { data: [] } })),
+        ]);
+        const data = rateRes.data?.data || rateRes.data || {};
         setRateConfig(data);
         if (data.baseSqFtRate) {
           setBaseSqFtRate(Number(data.baseSqFtRate));
@@ -57,6 +73,19 @@ export const PlotPriceCalculatorTab = () => {
           setEmiTenureSlabs(data.emiTenureAdjustments);
         } else {
           setEmiTenureSlabs(generateDefaultScaleSlabs());
+        }
+
+        const loadedPlots = (plotsRes.data?.data || []).filter(
+          (p) => !p.isHidden && !p.projectId?.isHidden
+        );
+        setPlots(loadedPlots);
+
+        const urlPlotId = searchParams.get('plotId');
+        if (urlPlotId) {
+          const matched = loadedPlots.find((p) => String(p._id) === String(urlPlotId));
+          if (matched && matched.status === 'AVAILABLE') {
+            setSelectedPlot(matched);
+          }
         }
       } catch (err) {
         console.error('Failed to load plot rate config for calculator:', err);
@@ -67,6 +96,39 @@ export const PlotPriceCalculatorTab = () => {
     };
     fetchConfig();
   }, []);
+
+  const filteredPlots = useMemo(() => {
+    const q = plotSearch.trim().toLowerCase();
+    const list = q
+      ? plots.filter((p) => {
+          const pNum = (p.plotNumber || '').toLowerCase();
+          const proj = (p.projectId?.name || p.projectName || '').toLowerCase();
+          const series = (p.seriesId?.name || p.seriesId?.prefix || '').toLowerCase();
+          const sz = String(p.plotSize || p.seriesId?.plotArea || '');
+          return pNum.includes(q) || proj.includes(q) || series.includes(q) || sz.includes(q);
+        })
+      : plots;
+
+    return [...list].sort((a, b) =>
+      String(a.plotNumber || '').localeCompare(String(b.plotNumber || ''), undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      })
+    );
+  }, [plots, plotSearch]);
+
+  const handleSelectPlot = (plot) => {
+    if (plot.status !== 'AVAILABLE') return;
+    setSelectedPlot(plot);
+    setPlotModalOpen(false);
+    setSearchParams({ plotId: plot._id }, { replace: true });
+  };
+
+  const handleClearPlot = (e) => {
+    e.stopPropagation();
+    setSelectedPlot(null);
+    setSearchParams({}, { replace: true });
+  };
 
   // Safe tenure integer
   const tenureMonths = useMemo(() => {
@@ -166,38 +228,66 @@ export const PlotPriceCalculatorTab = () => {
             <span>Plot &amp; Tenure Parameters</span>
           </h4>
 
-          {/* 1. Plot Area */}
+          {/* 1. Choose Plot */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Plot Area (Sq.Ft.)
+              Choose Plot
             </label>
-            <div className="relative flex items-center">
-              <input
-                type="tel"
-                inputMode="numeric"
-                value={plotArea}
-                onChange={(e) => setPlotArea(e.target.value.replace(/[^0-9]/g, ''))}
-                placeholder="1200"
-                className="w-full h-10 px-3 pr-16 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-teal-600 outline-none"
-              />
-              <span className="absolute right-3 text-xs font-bold text-slate-400">Sq.Ft.</span>
-            </div>
-            {/* Quick Chips */}
-            <div className="flex items-center gap-1.5 mt-2">
-              {[600, 800, 1000, 1200, 1500, 2000].map((sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() => setPlotArea(sz)}
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer border ${
-                    Number(plotArea) === sz
-                      ? 'bg-teal-700 text-white border-teal-700'
-                      : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
-                  }`}
-                >
-                  {sz}
-                </button>
-              ))}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                setPlotSearch('');
+                setPlotModalOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setPlotSearch('');
+                  setPlotModalOpen(true);
+                }
+              }}
+              className={`w-full min-h-11 px-3 py-2 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${
+                selectedPlot
+                  ? 'bg-teal-50/50 border-teal-300 hover:border-teal-500'
+                  : 'bg-slate-50 border-slate-300 hover:border-teal-500 hover:bg-white'
+              }`}
+            >
+              {selectedPlot ? (
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="px-2 py-0.5 rounded-md bg-teal-700 text-white text-xs font-extrabold tracking-tight shrink-0">
+                    {selectedPlot.plotNumber}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">
+                      {Number(selectedPlot.plotSize || selectedPlot.seriesId?.plotArea || 0)} Sq.Ft.
+                      {selectedPlot.plotType === 'CORNER' ? ' • Corner' : ''}
+                    </div>
+                    <div className="text-[10px] text-slate-500 truncate">
+                      {selectedPlot.projectId?.name || selectedPlot.projectName || 'Plot Inventory'}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold">
+                  <Search size={14} className="text-slate-400 shrink-0" />
+                  <span>Select an available plot...</span>
+                </div>
+              )}
+
+              <div className="flex items-center gap-1 shrink-0">
+                {selectedPlot && (
+                  <button
+                    type="button"
+                    onClick={handleClearPlot}
+                    title="Clear selected plot"
+                    className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+                <ChevronRight size={15} className="text-slate-400" />
+              </div>
             </div>
           </div>
 
@@ -217,9 +307,6 @@ export const PlotPriceCalculatorTab = () => {
               />
               <span className="absolute right-3 text-xs font-bold text-slate-500">/ Sq.Ft.</span>
             </div>
-            <p className="text-[10px] text-slate-400 mt-1">
-              Globally configured by admin in Plot Series Master settings.
-            </p>
           </div>
 
           {/* 3. EMI Tenure in Months */}
@@ -415,7 +502,7 @@ export const PlotPriceCalculatorTab = () => {
               Payment Terms Schedule ({tenureMonths === 0 ? 'All Downpayment / Full Cash' : `${tenureMonths} Months EMI`})
             </h5>
 
-            <div className="flex justify-between items-center text-xs py-1.5 border-b border-slate-200/70">
+            <div className={`flex justify-between items-center text-xs py-1.5 ${tenureMonths > 0 ? 'border-b border-slate-200/70' : ''}`}>
               <span className="text-slate-600 font-medium">Downpayment Amount:</span>
               <span className="font-mono font-bold text-slate-900">
                 ₹{downpaymentAmount.toLocaleString('en-IN')}{' '}
@@ -425,7 +512,7 @@ export const PlotPriceCalculatorTab = () => {
               </span>
             </div>
 
-            {tenureMonths > 0 ? (
+            {tenureMonths > 0 && (
               <>
                 <div className="flex justify-between items-center text-xs py-1.5 border-b border-slate-200/70">
                   <div>
@@ -451,20 +538,139 @@ export const PlotPriceCalculatorTab = () => {
                   </span>
                 </div>
               </>
-            ) : (
-              <div className="flex justify-between items-center text-xs py-1.5 bg-emerald-50/70 p-2.5 rounded-lg border border-emerald-200">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 size={14} className="text-emerald-700" />
-                  <span className="text-emerald-900 font-bold">Remaining Installments:</span>
-                </div>
-                <span className="font-mono font-black text-xs text-emerald-800">
-                  ₹0 (Full One-Time Payment Completed)
-                </span>
-              </div>
             )}
           </div>
         </div>
       </div>
+
+      {/* Choose Plot Modal */}
+      <Modalbox
+        open={plotModalOpen}
+        onClose={() => setPlotModalOpen(false)}
+        title="Choose Plot"
+        subtitle="Search any plot number. Only available plots can be selected for calculation."
+        maxWidth="max-w-2xl"
+      >
+        <div className="space-y-3">
+          <div className="relative">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              autoFocus
+              value={plotSearch}
+              onChange={(e) => setPlotSearch(e.target.value)}
+              placeholder="Search plot number, project, or sq.ft..."
+              className="w-full h-10 pl-9 pr-9 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-600"
+            />
+            {plotSearch && (
+              <button
+                type="button"
+                onClick={() => setPlotSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] text-slate-500 px-0.5">
+            <span>
+              Showing {filteredPlots.length} plot{filteredPlots.length === 1 ? '' : 's'}
+            </span>
+            <span className="font-medium text-emerald-700">
+              {filteredPlots.filter((p) => p.status === 'AVAILABLE').length} Available
+            </span>
+          </div>
+
+          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg bg-white">
+            {filteredPlots.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-400">
+                No plots found matching &ldquo;{plotSearch}&rdquo;
+              </div>
+            ) : (
+              filteredPlots.map((p) => {
+                const isAvailable = p.status === 'AVAILABLE';
+                const isSelected = selectedPlot && String(selectedPlot._id) === String(p._id);
+                const size = Number(p.plotSize || p.seriesId?.plotArea || 0);
+                const statusLabel =
+                  p.status === 'AVAILABLE'
+                    ? 'Available'
+                    : p.status === 'HOLD'
+                    ? 'Hold'
+                    : p.status === 'REGISTERED'
+                    ? 'Registered'
+                    : 'Booked';
+                const statusCls =
+                  p.status === 'AVAILABLE'
+                    ? 'text-emerald-700'
+                    : p.status === 'HOLD'
+                    ? 'text-amber-700'
+                    : p.status === 'REGISTERED'
+                    ? 'text-sky-700'
+                    : 'text-slate-500';
+                const dotCls =
+                  p.status === 'AVAILABLE'
+                    ? 'bg-emerald-500'
+                    : p.status === 'HOLD'
+                    ? 'bg-amber-500'
+                    : p.status === 'REGISTERED'
+                    ? 'bg-sky-500'
+                    : 'bg-slate-400';
+
+                return (
+                  <button
+                    key={p._id}
+                    type="button"
+                    disabled={!isAvailable}
+                    onClick={() => handleSelectPlot(p)}
+                    className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition ${
+                      isAvailable
+                        ? isSelected
+                          ? 'bg-teal-50/70 hover:bg-teal-50 cursor-pointer'
+                          : 'hover:bg-slate-50 cursor-pointer'
+                        : 'opacity-55 bg-slate-50/50 cursor-not-allowed'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`px-2 py-0.5 rounded text-xs font-extrabold tracking-tight shrink-0 ${
+                          isAvailable
+                            ? 'bg-emerald-50 text-teal-900 border border-emerald-200'
+                            : 'bg-slate-100 text-slate-500 border border-slate-200'
+                        }`}
+                      >
+                        {p.plotNumber}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-800 truncate flex items-center gap-1.5">
+                          <span className="font-mono">{size} Sq.Ft.</span>
+                          {p.plotType === 'CORNER' && (
+                            <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                              Corner
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate flex items-center gap-1">
+                          <MapPin size={10} className="shrink-0" />
+                          <span>{p.projectId?.name || p.projectName || 'Plot Inventory'}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${statusCls}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${dotCls}`} />
+                        <span>{statusLabel}</span>
+                      </span>
+                      {isSelected && <CheckCircle2 size={14} className="text-teal-700" />}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </Modalbox>
     </div>
   );
 };

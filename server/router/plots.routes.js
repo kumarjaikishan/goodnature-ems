@@ -168,6 +168,7 @@ router.get('/bookings/:id/ledger', (req, res, next) => {
   return checkPermission('plot_booking', 1)(req, res, next);
 }, ctrl.getBookingLedger);
 router.put('/bookings/:id', checkPermission('plot_booking', 3), ctrl.updateBooking);
+router.put('/bookings/:id/legal-records', checkPermission('plot_booking', 3), ctrl.updateBookingLegalRecords);
 router.post('/bookings/:id/generate-agreement', (req, res, next) => {
   if (['superadmin', 'grant', 'developer'].includes(req.user?.role)) return next();
   const perms = req.user?.permissions instanceof Map

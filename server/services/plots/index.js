@@ -209,6 +209,10 @@ class PlotsService {
     return plotBookingService.restructureBooking(bookingId, updateData, userId);
   }
 
+  updateBookingLegalRecords(bookingId, legalData, userId) {
+    return plotBookingService.updateBookingLegalRecords(bookingId, legalData, userId);
+  }
+
   processCustomerRefund(bookingId, refundData, userId) {
     return plotBookingService.processCustomerRefund(bookingId, refundData, userId);
   }

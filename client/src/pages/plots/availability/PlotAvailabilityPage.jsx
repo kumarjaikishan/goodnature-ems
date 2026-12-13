@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Building2,
   Layers,
@@ -9,6 +10,7 @@ import {
   RefreshCw,
   Sparkles,
   Filter,
+  Calculator,
 } from 'lucide-react';
 import api from '@/api/axios';
 import PageLoader from '@/components/common/PageLoader';
@@ -53,15 +55,13 @@ const STATUS_CONFIG = {
 };
 
 const getPlotSourceLabel = (plot) => {
-  const firstSrc = plot?.activeBooking?.landSourcing?.[0];
-  if (!firstSrc) return null;
-  if (firstSrc.sourceType === 'REGISTRY_DEED') {
-    return firstSrc.deedNumber ? `Deed #${firstSrc.deedNumber}` : null;
-  }
-  return firstSrc.agreementNumber ? `Agr #${firstSrc.agreementNumber}` : null;
+  const b = plot?.activeBooking;
+  if (!b?.agreementDate || !b?.agreementNumber) return null;
+  return b.agreementNumber;
 };
 
 const PlotAvailabilityPage = () => {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [projects, setProjects] = useState([]);
   const [seriesList, setSeriesList] = useState([]);
@@ -389,7 +389,7 @@ const PlotAvailabilityPage = () => {
           return (
             <div
               key={s._id || s.name}
-              className="bg-white border border-slate-200 shadow-xs p-4 rounded-xl space-y-3"
+              className="bg-white border border-slate-200 shadow-xs p-3 rounded-xl space-y-3"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2.5 border-b border-slate-100 gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -418,7 +418,7 @@ const PlotAvailabilityPage = () => {
               </div>
 
               {/* Grid of Plots - Status-bordered card design */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-1.5">
                 {sPlots.map((plot) => {
                   const cfg = STATUS_CONFIG[plot.status] || STATUS_CONFIG.AVAILABLE;
                   const hasCorner = plot.plotType === 'CORNER';
@@ -428,7 +428,7 @@ const PlotAvailabilityPage = () => {
                     <div
                       key={plot._id}
                       onClick={() => setInspectPlot(plot)}
-                      className={`px-2.5 py-1.5 border-[1.5px] rounded-lg flex flex-col justify-between transition cursor-pointer select-none relative group shadow-2xs ${cfg.cardCls}`}
+                      className={`px-2 py-1.5 border-[1.5px] rounded-lg flex flex-col justify-between transition cursor-pointer select-none relative group shadow-2xs ${cfg.cardCls}`}
                     >
                       {/* Top: Plot Number & Corner badge */}
                       <div className="flex items-center justify-between gap-1 leading-tight">
@@ -436,30 +436,47 @@ const PlotAvailabilityPage = () => {
                           {plot.plotNumber}
                         </span>
                         {hasCorner && (
-                          <span className="text-[9px] font-semibold text-slate-600 bg-slate-100 px-1 py-0.2 rounded">
+                          <span className="text-[9px] font-semibold text-slate-600 bg-slate-100 px-1 py-0.5 rounded">
                             Corner
                           </span>
                         )}
                       </div>
 
                       {/* Middle: Size & Agreement No */}
-                      <div className="my-0.5 leading-tight space-y-0.5">
+                      <div className="my-1 leading-tight space-y-1">
                         <span className="text-[11px] text-slate-500 font-medium block">
                           {plot.plotSize || s.plotArea} sqft
                         </span>
                         {srcLabel && (
-                          <span className="inline-block text-[10px] font-bold px-1.5 py-0.2 rounded bg-white/90 border border-teal-300 text-teal-900 truncate max-w-full">
+                          <span
+                            title={`Customer Agreement: ${srcLabel}`}
+                            className="block w-full text-[9.5px] leading-[1.25] font-bold text-teal-800 break-words"
+                          >
                             {srcLabel}
                           </span>
                         )}
                       </div>
 
-                      {/* Bottom: Minimal Status Pill */}
-                      <div className="flex items-center justify-between border-t border-slate-100 pt-0.5 mt-0.5">
+                      {/* Bottom: Minimal Status Pill + Hover Calculator */}
+                      <div className="flex items-center justify-between border-t border-slate-100 pt-0.5 mt-0.5 gap-1">
                         <span className={`inline-flex items-center gap-1 text-[10px] ${cfg.tagText}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${cfg.dotCls}`} />
                           <span>{cfg.label}</span>
                         </span>
+                        {plot.status === 'AVAILABLE' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigate(`/dashboard/price-calculator?plotId=${plot._id}`);
+                            }}
+                            title="Calculate plot price"
+                            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-teal-700 hover:bg-teal-800 text-white text-[9px] font-bold cursor-pointer"
+                          >
+                            <Calculator size={9} />
+                            <span>Calc</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -471,7 +488,7 @@ const PlotAvailabilityPage = () => {
 
         {/* Standalone Plots */}
         {groupedSeriesPlots.standalonePlots.length > 0 && (
-          <div className="bg-white border border-slate-200 shadow-xs p-4 rounded-xl space-y-3">
+          <div className="bg-white border border-slate-200 shadow-xs p-3 rounded-xl space-y-3">
             <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
               <span className="font-bold text-slate-900 text-sm">
                 Standalone Plots
@@ -481,7 +498,7 @@ const PlotAvailabilityPage = () => {
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-1.5">
               {groupedSeriesPlots.standalonePlots.map((plot) => {
                 const cfg = STATUS_CONFIG[plot.status] || STATUS_CONFIG.AVAILABLE;
                 const hasCorner = plot.plotType === 'CORNER';
@@ -491,35 +508,52 @@ const PlotAvailabilityPage = () => {
                   <div
                     key={plot._id}
                     onClick={() => setInspectPlot(plot)}
-                    className={`px-2.5 py-1.5 border-[1.5px] rounded-lg flex flex-col justify-between transition cursor-pointer select-none relative group shadow-2xs ${cfg.cardCls}`}
+                    className={`px-2 py-1.5 border-[1.5px] rounded-lg flex flex-col justify-between transition cursor-pointer select-none relative group shadow-2xs ${cfg.cardCls}`}
                   >
                     <div className="flex items-center justify-between gap-1 leading-tight">
                       <span className={`text-[13px] font-extrabold tracking-tight ${cfg.plotNumCls}`}>
                         {plot.plotNumber}
                       </span>
                       {hasCorner && (
-                        <span className="text-[9px] font-semibold text-slate-600 bg-slate-100 px-1 py-0.2 rounded">
+                        <span className="text-[9px] font-semibold text-slate-600 bg-slate-100 px-1 py-0.5 rounded">
                           Corner
                         </span>
                       )}
                     </div>
 
-                    <div className="my-0.5 leading-tight space-y-0.5">
+                    <div className="my-1 leading-tight space-y-1">
                       <span className="text-[11px] text-slate-500 font-medium block">
                         {plot.plotSize} sqft
                       </span>
                       {srcLabel && (
-                        <span className="inline-block text-[10px] font-bold px-1.5 py-0.2 rounded bg-white/90 border border-teal-300 text-teal-900 truncate max-w-full">
+                        <span
+                          title={`Customer Agreement: ${srcLabel}`}
+                          className="block w-full text-[9.5px] leading-[1.25] font-bold text-teal-800 break-words"
+                        >
                           {srcLabel}
                         </span>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-slate-100 pt-0.5 mt-0.5">
+                    <div className="flex items-center justify-between border-t border-slate-100 pt-0.5 mt-0.5 gap-1">
                       <span className={`inline-flex items-center gap-1 text-[10px] ${cfg.tagText}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${cfg.dotCls}`} />
                         <span>{cfg.label}</span>
                       </span>
+                      {plot.status === 'AVAILABLE' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/dashboard/price-calculator?plotId=${plot._id}`);
+                          }}
+                          title="Calculate plot price"
+                          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-teal-700 hover:bg-teal-800 text-white text-[9px] font-bold cursor-pointer"
+                        >
+                          <Calculator size={9} />
+                          <span>Calc</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -602,7 +636,7 @@ const PlotAvailabilityPage = () => {
               {getPlotSourceLabel(inspectPlot) && (
                 <div className="col-span-2 p-3 bg-teal-50/60 border border-teal-200 rounded-lg flex items-center justify-between">
                   <span className="text-[10px] text-teal-700 font-bold uppercase">
-                    Linked Agreement / Deed
+                    Customer Agreement No.
                   </span>
                   <span className="text-xs font-bold font-mono text-teal-900">
                     {getPlotSourceLabel(inspectPlot)}
