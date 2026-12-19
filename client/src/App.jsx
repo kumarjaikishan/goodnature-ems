@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { Toaster, toast } from 'sonner';
 import { useDispatch, useSelector } from 'react-redux';
-import { useEffect, Suspense, lazy } from 'react';
+import { useEffect, useState, Suspense, lazy } from 'react';
 import { Fingerprint, User } from 'lucide-react';
 import { FirstFetch } from '../store/userSlice';
 import { empFirstFetch } from '../store/employee';
@@ -29,9 +29,27 @@ const DeveloperRoutes = lazy(() => import('./routes/DeveloperRoutes'));
 
 // Toggle between the animated StartupSplashLoader (true) and the previous PageLoader-only behavior (false)
 const ENABLE_STARTUP_SPLASH = true;
+const SPLASH_STORAGE_KEY = 'gf_startup_splash_last_shown_at';
+const SPLASH_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+const claimStartupSplashSlot = () => {
+  if (!ENABLE_STARTUP_SPLASH) return false;
+  try {
+    const lastShown = Number(localStorage.getItem(SPLASH_STORAGE_KEY) || 0);
+    const now = Date.now();
+    if (lastShown && now - lastShown < SPLASH_COOLDOWN_MS) {
+      return false;
+    }
+    localStorage.setItem(SPLASH_STORAGE_KEY, String(now));
+    return true;
+  } catch {
+    return true;
+  }
+};
 
 function App() {
   const dispatch = useDispatch();
+  const [showStartupSplash] = useState(claimStartupSplashSlot);
   const { islogin } = useSelector((state) => state.auth);
   const user = useSelector((state) => state.user);
   const navigate = useNavigate();
@@ -225,7 +243,7 @@ function App() {
 
   return (
     <>
-      {ENABLE_STARTUP_SPLASH && <StartupSplashLoader />}
+      {showStartupSplash && <StartupSplashLoader />}
       <Toaster
         position="top-right"
         richColors

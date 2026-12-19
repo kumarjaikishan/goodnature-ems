@@ -6,6 +6,7 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import isSameOrBefore from 'dayjs/plugin/isSameOrBefore';
 import DataTable from '@/components/common/DataTable';
+import PageLoader from '@/components/common/PageLoader';
 import DateInput from '@/components/ui/DateInput';
 import Select from '@/components/ui/Select';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
@@ -35,6 +36,7 @@ const initialHell = {
     overtimemin: 0,
     weeklyoffworkmin: 0,
     overtimesalary: 0,
+    overtimeBreakdown: null,
 };
 
 const AttenPerformance = () => {
@@ -251,12 +253,24 @@ const AttenPerformance = () => {
     }, [company, employee]);
 
     useEffect(() => {
+        const next = new URLSearchParams(searchParams);
+        next.set('year', String(selectedYear));
+        next.set('month', String(selectedMonth));
+        if (next.toString() !== searchParams.toString()) {
+            setSearchParams(next, { replace: true });
+        }
+    }, [selectedYear, selectedMonth, searchParams, setSearchParams]);
+
+    useEffect(() => {
         if (!userid) {
             setemployee({});
             setuser(null);
             setattandence([]);
+            setLoading(false);
             return;
         }
+
+        let ignore = false;
 
         const fetchPerformanceData = async () => {
             try {
@@ -274,10 +288,12 @@ const AttenPerformance = () => {
                     params,
                 });
 
+                if (ignore) return;
                 setemployee(result?.employee || {});
                 setuser(result?.user || null);
                 setattandence(result?.attandence || []);
             } catch (err) {
+                if (ignore) return;
                 console.error('Failed to fetch performance data:', err);
                 if (err?.status === 403) {
                     swal({
@@ -288,11 +304,17 @@ const AttenPerformance = () => {
                     navigate('/');
                 }
             } finally {
-                setLoading(false);
+                if (!ignore) {
+                    setLoading(false);
+                }
             }
         };
 
         fetchPerformanceData();
+
+        return () => {
+            ignore = true;
+        };
     }, [userid, selectedMonth, selectedYear, navigate]);
 
     const weeklyOffsList = useMemo(() => {
@@ -411,9 +433,9 @@ const AttenPerformance = () => {
         const salary = Number(employee?.salary || 0);
         const overtimeAfterMinutes = Number(setting?.workingMinutes?.fullDay || 480);
         const daysInMonth =
-            selectedMonth === 'all'
+            selectedMonth === 'all' || selectedYear === 'all'
                 ? 0
-                : dayjs(new Date(selectedYear, Number(selectedMonth), 1)).daysInMonth();
+                : dayjs(new Date(Number(selectedYear), Number(selectedMonth) - 1, 1)).daysInMonth();
 
         const netMins = overtimemin - shorttimemin;
         const preciseRate = (salary > 0 && daysInMonth > 0 && overtimeAfterMinutes > 0) ? (salary / daysInMonth / overtimeAfterMinutes) : 0;
@@ -438,6 +460,19 @@ const AttenPerformance = () => {
             earlyLeave,
             lateleave,
             overtimesalary,
+            overtimeBreakdown:
+                selectedMonth !== 'all' && salary > 0 && overtimeAfterMinutes > 0 && daysInMonth > 0
+                    ? {
+                          salary,
+                          daysInMonth,
+                          fullDayMinutes: overtimeAfterMinutes,
+                          overtimeMin: overtimemin,
+                          shortTimeMin: shorttimemin,
+                          netMins,
+                          perMinRate: preciseRate,
+                          perHourRate: preciseRate * 60,
+                      }
+                    : null,
         };
     }, [periodFilteredAttendance, setting, employee?.salary, selectedMonth, selectedYear]);
 
@@ -472,9 +507,25 @@ const AttenPerformance = () => {
         });
     }, [periodFilteredAttendance, fromDate, toDate, statusFilter, typeFilter, timeFilter]);
 
+    const handleCardClick = (filterKind, value) => {
+        if (filterKind === 'all') {
+            setStatusFilter('all');
+            setTypeFilter('all');
+            setTimeFilter('all');
+            return;
+        }
+        if (filterKind === 'status') {
+            setStatusFilter((prev) => (prev === value ? 'all' : value));
+        } else if (filterKind === 'type') {
+            setTypeFilter((prev) => (prev === value ? 'all' : value));
+        } else if (filterKind === 'time') {
+            setTimeFilter((prev) => (prev === value ? 'all' : value));
+        }
+    };
+
     const resetFilters = () => {
         setSelectedYear(dayjs().year());
-        setSelectedMonth(dayjs().month());
+        setSelectedMonth(dayjs().month() + 1);
         setStatusFilter('all');
         setTypeFilter('all');
         setTimeFilter('all');
@@ -483,12 +534,7 @@ const AttenPerformance = () => {
     };
 
     return (
-        <div className="p-3 md:p-6 bg-slate-100 min-h-screen space-y-4 max-w-7xl mx-auto">
-            {loading && (
-                <div className="text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-3 py-2 rounded-xl">
-                    Loading performance data...
-                </div>
-            )}
+        <div className="p-3 md:p-5 space-y-4">
 
             {/* Top Toolbar / Header & Controls */}
             <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-slate-200 shadow-sm bg-white">
@@ -567,6 +613,10 @@ const AttenPerformance = () => {
                         </p>
                     </div>
                 </div>
+            ) : loading ? (
+                <div className="py-12 flex justify-center bg-white rounded-2xl border border-slate-200 shadow-xs">
+                    <PageLoader title="Loading performance data..." subtitle="Fetching attendance & overtime summary" />
+                </div>
             ) : (
                 <>
                     <EmployeeProfileCard
@@ -574,6 +624,8 @@ const AttenPerformance = () => {
                         user={user}
                         attandence={periodFilteredAttendance}
                         hell={hell}
+                        onCardClick={handleCardClick}
+                        activeFilters={{ status: statusFilter, type: typeFilter, time: timeFilter }}
                     />
 
                     {/* Filter Bar */}
@@ -669,7 +721,7 @@ const AttenPerformance = () => {
                     {/* Table View */}
                     <div className="print:hidden rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
                         <DataTable
-                            columns={columns()}
+                            columns={COLUMNS}
                             data={filteredData}
                             pagination
                             customStyles={customStyles}
@@ -717,10 +769,11 @@ const conditionalRowStyles = [
     },
 ];
 
-const columns = () => [
+const COLUMNS = [
     {
         name: 'Date',
-        selector: (row) => dayjs(row.date).format('DD MMM, YYYY'),
+        selector: (row) => (row.date ? new Date(row.date).getTime() : 0),
+        cell: (row) => dayjs(row.date).format('DD MMM, YYYY'),
         sortable: true,
         style: {
             minWidth: '100px',
@@ -733,18 +786,18 @@ const columns = () => [
         },
         selector: (row) => row.punchIn,
         cell: (emp) => {
-            if (!emp.punchIn) return '-';
+            if (!emp.punchIn) return <span className="text-slate-400">—</span>;
 
             return (
-                <span className="flex items-center gap-1">
-                    <Clock size={16} className="text-blue-700" />
-                    {dayjs(emp.punchIn).format('hh:mm A')}
+                <span className="flex items-center gap-1.5 tabular-nums text-slate-800">
+                    <Clock size={14} className="text-slate-400 shrink-0" />
+                    <span>{dayjs(emp.punchIn).format('hh:mm A')}</span>
 
                     {emp.punchInStatus === 'early' && (
-                        <span className="px-2 py-0.5 ml-2 rounded bg-sky-100 text-sky-800 text-xs">Early</span>
+                        <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200/80 text-[11px] font-semibold">Early</span>
                     )}
                     {emp.punchInStatus === 'late' && (
-                        <span className="px-2 py-0.5 ml-2 rounded bg-amber-100 text-amber-800 text-xs">Late</span>
+                        <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200/80 text-[11px] font-semibold">Late</span>
                     )}
                 </span>
             );
@@ -757,16 +810,16 @@ const columns = () => [
         },
         selector: (row) => row.punchOut,
         cell: (emp) => {
-            if (!emp.punchOut) return '-';
+            if (!emp.punchOut) return <span className="text-slate-400">—</span>;
             return (
-                <span className="flex items-center gap-1">
-                    <Clock size={16} className="text-blue-700" />
-                    {dayjs(emp.punchOut).format('hh:mm A')}
+                <span className="flex items-center gap-1.5 tabular-nums text-slate-800">
+                    <Clock size={14} className="text-slate-400 shrink-0" />
+                    <span>{dayjs(emp.punchOut).format('hh:mm A')}</span>
                     {emp.punchOutStatus === 'early' && (
-                        <span className="px-2 py-0.5 ml-2 rounded bg-amber-100 text-amber-800 text-xs">Early</span>
+                        <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200/80 text-[11px] font-semibold">Early</span>
                     )}
                     {emp.punchOutStatus === 'late' && (
-                        <span className="px-2 py-0.5 ml-2 rounded bg-sky-100 text-sky-800 text-xs">Late</span>
+                        <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200/80 text-[11px] font-semibold">Late</span>
                     )}
                 </span>
             );
@@ -776,25 +829,34 @@ const columns = () => [
         name: 'Status',
         selector: (emp) => emp.status,
         cell: (emp) => {
-            const { status } = emp;
-            const { leave } = emp;
-            const colorMap = {
-                absent: 'bg-red-100 text-red-800',
-                leave: 'bg-violet-100 text-violet-800',
-                present: 'bg-green-100 text-green-800',
-                holiday: 'bg-blue-100 text-blue-800',
+            const { status, leave } = emp;
+            const labelMap = {
+                present: 'Present',
+                absent: 'Absent',
+                leave: 'Leave',
+                holiday: 'Holiday',
+                'half day': 'Half Day',
+                'weekly off': 'Weekly Off',
             };
-            const classes = colorMap[status] || 'bg-gray-100 text-gray-800';
+            const colorMap = {
+                absent: 'bg-rose-50 text-rose-700 border-rose-200/80',
+                leave: 'bg-amber-50 text-amber-700 border-amber-200/80',
+                present: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+                holiday: 'bg-sky-50 text-sky-700 border-sky-200/80',
+                'half day': 'bg-amber-50 text-amber-700 border-amber-200/80',
+            };
+            const classes = colorMap[status] || 'bg-slate-100 text-slate-700 border-slate-200';
+            const label = labelMap[status] || (status ? status.charAt(0).toUpperCase() + status.slice(1) : '—');
 
             return (
-                <>
-                    <span className={`${classes} px-2 py-1 rounded text-xs`}>{status}</span>
+                <div className="flex items-center gap-1.5">
+                    <span className={`${classes} border px-2 py-0.5 rounded-md text-[11px] font-semibold`}>{label}</span>
                     {leave && leave?.reason && (
-                        <span title={leave?.reason} className="ml-1 text-blue-600 text-lg font-bold">
-                            <Info size={16} />
+                        <span title={leave?.reason} className="text-sky-600 cursor-help">
+                            <Info size={14} />
                         </span>
                     )}
-                </>
+                </div>
             );
         },
         style: {
@@ -804,7 +866,7 @@ const columns = () => [
     {
         name: 'Working Hours',
         style: {
-            minWidth: '180px',
+            minWidth: '190px',
         },
         selector: (emp) => emp.workingMinutes,
         cell: (emp) => {
@@ -812,45 +874,47 @@ const columns = () => [
 
             if (!wm) {
                 return (
-                    <p className="text-[11px] mt-1 font-medium italic">
+                    <p className="text-[11px] font-medium">
                         {emp.dayType === 'holiday' ? (
-                            <span className="text-blue-600 bg-blue-50 px-1 py-0.5 rounded border border-blue-100">Holiday</span>
+                            <span className="text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-200/80 font-semibold">Holiday</span>
                         ) : (emp.dayType === 'weekoff' || emp.isWeeklyOffDay) ? (
-                            <span className="text-purple-600 bg-purple-50 px-1 py-0.5 rounded border border-purple-100">Weekly Off</span>
-                        ) : "-"}
+                            <span className="text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200 font-semibold">Weekly Off</span>
+                        ) : <span className="text-slate-400">—</span>}
                     </p>
                 );
             }
             return (
-                <div className="flex flex-col">
-                    <span className="flex">
-                        <span className="block w-[60px]">{minutesinhours(wm)}</span>
+                <div className="flex flex-col gap-1 py-0.5">
+                    <div className="flex items-center gap-2 tabular-nums">
+                        <span className="font-semibold text-slate-800 w-[56px]">{minutesinhours(wm)}</span>
                         {emp.isWeeklyOffWork ? (
-                            <span className="ml-2 p-1 rounded bg-purple-100 text-purple-800 text-xs">
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-semibold">
                                 WO Work {minutesinhours(emp.weeklyOffMinutes || wm)}
                             </span>
                         ) : (
                             <>
                                 {emp.shortMinutes > 0 && !emp.isWeeklyOffDay && emp.dayType !== 'holiday' && (
-                                    <span className="ml-2 px-1 py-1 rounded bg-amber-100 text-amber-800 text-xs">
+                                    <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200/80 text-[11px] font-semibold">
                                         Short {minutesinhours(emp.shortMinutes)}
                                     </span>
                                 )}
                                 {(emp.overtimeMinutes > 0 || emp.dayType === 'holiday') && !emp.isWeeklyOffDay && (
-                                    <span className="ml-2 p-1 rounded bg-green-100 text-green-800 text-xs">
+                                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-semibold">
                                         Overtime {minutesinhours(emp.overtimeMinutes || wm)}
                                     </span>
                                 )}
                             </>
                         )}
-                    </span>
-                    <p className="text-[11px] mt-1 font-medium italic">
-                        {emp.dayType === 'holiday' ? (
-                            <span className="text-blue-600 bg-blue-50 px-1 py-0.5 rounded border border-blue-100">Holiday</span>
-                        ) : (emp.dayType === 'weekoff' || emp.isWeeklyOffDay) ? (
-                            <span className="text-purple-600 bg-purple-50 px-1 py-0.5 rounded border border-purple-100">Weekly Off</span>
-                        ) : ""}
-                    </p>
+                    </div>
+                    {(emp.dayType === 'holiday' || emp.dayType === 'weekoff' || emp.isWeeklyOffDay) && (
+                        <p className="text-[11px] font-medium">
+                            {emp.dayType === 'holiday' ? (
+                                <span className="text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-200/80 font-semibold">Holiday</span>
+                            ) : (
+                                <span className="text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200 font-semibold">Weekly Off</span>
+                            )}
+                        </p>
+                    )}
                 </div>
             );
         },
@@ -858,5 +922,6 @@ const columns = () => [
     {
         name: 'Remarks',
         selector: (emp) => emp.remarks,
+        cell: (emp) => emp.remarks ? <span className="text-xs text-slate-600">{emp.remarks}</span> : <span className="text-slate-400">—</span>,
     },
 ];

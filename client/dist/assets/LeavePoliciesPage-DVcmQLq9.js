@@ -1,0 +1,1 @@
+import"./rolldown-runtime-hePW80VL.js";import{t as e,tr as t}from"./vendor-react-BLDGXKiT.js";import{t as n}from"./LeavePolicyManager-CZA3hrVP.js";import{t as r}from"./OrganizationLayout-4Tg6ogZ8.js";t();var i=e(),a=()=>(0,i.jsx)(r,{title:`Leave Policies`,children:(0,i.jsx)(`div`,{className:`w-full`,children:(0,i.jsx)(n,{})})});export{a as default};
