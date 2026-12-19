@@ -23,7 +23,7 @@ const {
   getMonthDateRangeUTC,
   ATTENDANCE_TIMEZONE
 } = require('../utils/attendanceTime');
-const { getRulesSnapshot, getOrCreateRuleSnapshotId, resolveRecordRules, calculateStats } = require('../services/attendanceService');
+const { getRulesSnapshot, getOrCreateRuleSnapshotId, resolveRecordRules, resolvePeriodFullDayRules, calculateStats } = require('../services/attendanceService');
 const { syncMonthlyEarnedWeeklyOff } = require('../services/weeklyOffService');
 const ApiResponse = require('../utils/apiResponse');
 const { logActivity } = require('../utils/auditLogger');
@@ -1647,13 +1647,13 @@ const employeeAttandence = async (req, res, next) => {
       if (user) {
         employeedetail = await employee.findOne({ userid: user._id })
           .select('_id empId userid designation salary profileimage branchId department companyId')
-          .populate({ path: 'branchId', select: 'name defaultsetting setting' })
+          .populate({ path: 'branchId', select: 'name defaultsetting setting companyId' })
           .lean();
       } else {
         // Maybe an employee document _id was passed directly
         employeedetail = await employee.findById(userid)
           .select('_id empId userid designation salary profileimage branchId department companyId')
-          .populate({ path: 'branchId', select: 'name defaultsetting setting' })
+          .populate({ path: 'branchId', select: 'name defaultsetting setting companyId' })
           .lean();
         if (employeedetail && employeedetail.userid) {
           user = await User.findById(employeedetail.userid).select('_id name email role').lean();
@@ -1666,7 +1666,7 @@ const employeeAttandence = async (req, res, next) => {
       // 1. Try searching employee by empId
       employeedetail = await employee.findOne({ empId: { $regex: new RegExp(`^${userid}$`, 'i') } })
         .select('_id empId userid designation salary profileimage branchId department companyId')
-        .populate({ path: 'branchId', select: 'name defaultsetting setting' })
+        .populate({ path: 'branchId', select: 'name defaultsetting setting companyId' })
         .lean();
       if (employeedetail && employeedetail.userid) {
         user = await User.findById(employeedetail.userid).select('_id name email role').lean();
@@ -1682,7 +1682,7 @@ const employeeAttandence = async (req, res, next) => {
           user = matchedUser;
           employeedetail = await employee.findOne({ userid: user._id })
             .select('_id empId userid designation salary profileimage branchId department companyId')
-            .populate({ path: 'branchId', select: 'name defaultsetting setting' })
+            .populate({ path: 'branchId', select: 'name defaultsetting setting companyId' })
             .lean();
         }
       }
@@ -1713,16 +1713,36 @@ const employeeAttandence = async (req, res, next) => {
       };
     }
 
-    const attandence = await Attendance.find(queryFilter)
-      .select('_id date punchIn punchOut punchInStatus punchOutStatus status dayType workingMinutes shortMinutes overtimeMinutes weeklyOffMinutes remarks leave')
+    const rawAttendance = await Attendance.find(queryFilter)
+      .select('_id date punchIn punchOut punchInStatus punchOutStatus status dayType workingMinutes shortMinutes overtimeMinutes weeklyOffMinutes remarks leave rulesSnapshotId rulesSnapshot.workingMinutes')
       .populate({
         path: 'leave',
         select: 'reason'
       })
+      .populate({
+        path: 'rulesSnapshotId',
+        select: 'rules.workingMinutes.fullDay'
+      })
       .sort({ date: -1 })
       .lean();
 
-    return res.status(200).json({ user, employee: employeedetail, attandence });
+    const periodRules = await resolvePeriodFullDayRules(
+      rawAttendance,
+      employeedetail.companyId || employeedetail.branchId?.companyId || req.user?.companyId || null,
+      employeedetail.branchId?._id || employeedetail.branchId || null
+    );
+
+    const attandence = rawAttendance.map(({ rulesSnapshotId, rulesSnapshot, ...rec }) => {
+      const snapFullDay = Number(
+        rulesSnapshot?.workingMinutes?.fullDay ?? rulesSnapshotId?.rules?.workingMinutes?.fullDay
+      );
+      return {
+        ...rec,
+        fullDayMinutes: Number.isFinite(snapFullDay) && snapFullDay > 0 ? snapFullDay : null,
+      };
+    });
+
+    return res.status(200).json({ user, employee: employeedetail, attandence, periodRules });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: 'Server error', error });

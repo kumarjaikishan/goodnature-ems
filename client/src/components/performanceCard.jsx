@@ -11,7 +11,6 @@ import {
     ArrowLeftCircle,
     ArrowRightCircle,
     CalendarDays,
-    Award,
     TrendingUp,
 } from "lucide-react";
 
@@ -357,16 +356,55 @@ const EmployeeProfileCard = ({ employee, user, hell, onCardClick, activeFilters 
                                     </div>
 
                                     <div className="mt-2.5 p-2 rounded-lg bg-slate-50 border border-slate-200/70 space-y-1 text-[10px] tabular-nums text-slate-600">
-                                        <div className="flex items-center justify-between">
-                                            <span>Salary ({hell.overtimeBreakdown.daysInMonth}d × {(hell.overtimeBreakdown.fullDayMinutes / 60).toFixed(1).replace(/\.0$/, '')}h):</span>
-                                            <span className="font-bold text-slate-800">₹{hell.overtimeBreakdown.salary.toLocaleString('en-IN')}</span>
-                                        </div>
-                                        <div className="flex items-center justify-between">
-                                            <span>Calculated Rate:</span>
-                                            <span className="font-bold text-slate-800">
-                                                ₹{hell.overtimeBreakdown.perHourRate.toFixed(2)}/hr (₹{hell.overtimeBreakdown.perMinRate.toFixed(2)}/min)
-                                            </span>
-                                        </div>
+                                        {hell.overtimeBreakdown.isMixedValuation && hell.overtimeBreakdown.buckets?.length > 1 ? (
+                                            <>
+                                                <div className="flex items-center justify-between">
+                                                    <span>Salary ({hell.overtimeBreakdown.daysInMonth}d, Day-by-Day):</span>
+                                                    <span className="font-bold text-slate-800">₹{hell.overtimeBreakdown.salary.toLocaleString('en-IN')}</span>
+                                                </div>
+                                                <div className="space-y-0.5 pt-1 border-t border-slate-200/70">
+                                                    {hell.overtimeBreakdown.buckets.map((b) => (
+                                                        <div key={b.fullDayMinutes} className="flex items-center justify-between text-[9.5px]">
+                                                            <span className="text-slate-600">
+                                                                {(b.fullDayMinutes / 60).toFixed(1).replace(/\.0$/, '')}h (₹{b.perMinRate.toFixed(2)}/m):
+                                                            </span>
+                                                            <span className="font-semibold text-slate-800">
+                                                                {b.otMin > 0 ? `+${b.otMin}m` : ''}
+                                                                {b.otMin > 0 && b.shortMin > 0 ? ' / ' : ''}
+                                                                {b.shortMin > 0 ? `−${b.shortMin}m` : ''}
+                                                            </span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                                <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 text-[9.5px]">
+                                                    <span className="text-slate-500">OT ₹ / Short ₹:</span>
+                                                    <span className="font-bold text-slate-800">
+                                                        +₹{(hell.overtimeBreakdown.overtimeAmount || 0).toFixed(2)} / −₹{(hell.overtimeBreakdown.shortTimeAmount || 0).toFixed(2)}
+                                                    </span>
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <div className="flex items-center justify-between">
+                                                    <span>Salary ({hell.overtimeBreakdown.daysInMonth}d × {(hell.overtimeBreakdown.fullDayMinutes / 60).toFixed(1).replace(/\.0$/, '')}h):</span>
+                                                    <span className="font-bold text-slate-800">₹{hell.overtimeBreakdown.salary.toLocaleString('en-IN')}</span>
+                                                </div>
+                                                <div className="flex items-center justify-between">
+                                                    <span>Calculated Rate:</span>
+                                                    <span className="font-bold text-slate-800">
+                                                        ₹{hell.overtimeBreakdown.perHourRate.toFixed(2)}/hr (₹{hell.overtimeBreakdown.perMinRate.toFixed(2)}/min)
+                                                    </span>
+                                                </div>
+                                            </>
+                                        )}
+                                        {hell.overtimeBreakdown.hasMixedShiftRules && hell.overtimeBreakdown.shiftRuleBreakdown?.length > 1 && (
+                                            <div className="pt-1 border-t border-slate-200/70 text-[9px] text-amber-700">
+                                                Mixed shifts:{' '}
+                                                {hell.overtimeBreakdown.shiftRuleBreakdown
+                                                    .map((s) => `${(s.fullDayMinutes / 60).toFixed(1).replace(/\.0$/, '')}h (${s.days}d)`)
+                                                    .join(', ')}
+                                            </div>
+                                        )}
                                     </div>
 
                                     <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between text-xs tabular-nums">

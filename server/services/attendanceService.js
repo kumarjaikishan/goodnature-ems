@@ -268,9 +268,97 @@ async function calculateStats(record, companyData, branch) {
   }
 }
 
+/**
+ * Resolve the effective full-day shift duration (in minutes) for a set of
+ * attendance records using each record's locked rule snapshot.
+ * - Uses mode (most frequent fullDayMinutes) across working records (present/half day)
+ *   if available, otherwise across all records with a snapshot.
+ * - Tie-breaks by the latest record date.
+ * - Falls back to live branch/company rules only when no snapshot exists.
+ */
+async function resolvePeriodFullDayRules(records = [], companyId = null, branchId = null) {
+  const getRecordFullDay = (rec) => {
+    const raw =
+      rec?.rulesSnapshot?.workingMinutes?.fullDay ??
+      rec?.rulesSnapshotId?.rules?.workingMinutes?.fullDay ??
+      rec?.fullDayMinutes;
+    const num = Number(raw);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  };
+
+  const withSnapshots = (Array.isArray(records) ? records : [])
+    .map((rec) => ({
+      status: rec?.status,
+      ts: rec?.date ? new Date(rec.date).getTime() : 0,
+      fullDayMinutes: getRecordFullDay(rec),
+    }))
+    .filter((item) => item.fullDayMinutes !== null);
+
+  if (withSnapshots.length > 0) {
+    const workingOnly = withSnapshots.filter(
+      (item) => item.status === 'present' || item.status === 'half day'
+    );
+    const pool = workingOnly.length > 0 ? workingOnly : withSnapshots;
+
+    const statsMap = new Map();
+    for (const item of pool) {
+      const existing = statsMap.get(item.fullDayMinutes) || {
+        fullDayMinutes: item.fullDayMinutes,
+        count: 0,
+        firstTs: item.ts,
+        latestTs: item.ts,
+      };
+      existing.count += 1;
+      if (item.ts < existing.firstTs) existing.firstTs = item.ts;
+      if (item.ts > existing.latestTs) existing.latestTs = item.ts;
+      statsMap.set(item.fullDayMinutes, existing);
+    }
+
+    const stats = Array.from(statsMap.values());
+    const winner = stats.reduce((best, cur) => {
+      if (!best) return cur;
+      if (cur.count !== best.count) return cur.count > best.count ? cur : best;
+      return cur.latestTs >= best.latestTs ? cur : best;
+    }, null);
+
+    const shiftRuleBreakdown = stats
+      .sort((a, b) => a.firstTs - b.firstTs)
+      .map((s) => ({
+        fullDayMinutes: s.fullDayMinutes,
+        days: s.count,
+      }));
+
+    return {
+      fullDayMinutes: winner.fullDayMinutes,
+      source: 'snapshot',
+      hasMixedShiftRules: stats.length > 1,
+      shiftRuleBreakdown,
+    };
+  }
+
+  const liveRules = await getRulesSnapshot(companyId, branchId);
+  const liveFullDay = Number(liveRules?.workingMinutes?.fullDay);
+  if (Number.isFinite(liveFullDay) && liveFullDay > 0) {
+    return {
+      fullDayMinutes: liveFullDay,
+      source: 'live',
+      hasMixedShiftRules: false,
+      shiftRuleBreakdown: [],
+    };
+  }
+
+  return {
+    fullDayMinutes: 480,
+    source: 'default',
+    hasMixedShiftRules: false,
+    shiftRuleBreakdown: [],
+  };
+}
+
 module.exports = {
   getRulesSnapshot,
   getOrCreateRuleSnapshotId,
   resolveRecordRules,
+  resolvePeriodFullDayRules,
   calculateStats
 };

@@ -15,6 +15,7 @@ import { RotateCcw, Clock, Info, MessageSquareWarning, User } from 'lucide-react
 import EmployeeProfileCard from '../../../components/performanceCard';
 import { useCustomStyles } from './attandencehelper';
 import { swal } from '../../../utils/confirmDialog';
+import { calculateDayByDayOTShort } from '../../../utils/shiftRateHelper';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -44,11 +45,12 @@ const AttenPerformance = () => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const customStyles = useCustomStyles();
-    const { company, holidays, employee: reduxEmployees, profile, branch: reduxBranches } = useSelector((state) => state.user);
+    const { company, employee: reduxEmployees, profile, branch: reduxBranches } = useSelector((state) => state.user);
 
     const [user, setuser] = useState(null);
     const [employee, setemployee] = useState({});
     const [attandence, setattandence] = useState([]);
+    const [periodRules, setPeriodRules] = useState(null);
     const [loading, setLoading] = useState(false);
     const [employeeList, setEmployeeList] = useState([]);
     const [branchList, setBranchList] = useState([]);
@@ -266,6 +268,7 @@ const AttenPerformance = () => {
             setemployee({});
             setuser(null);
             setattandence([]);
+            setPeriodRules(null);
             setLoading(false);
             return;
         }
@@ -275,6 +278,7 @@ const AttenPerformance = () => {
         const fetchPerformanceData = async () => {
             try {
                 setLoading(true);
+                setPeriodRules(null);
                 // If we resolved an exact employee document from employeeList, pass its exact ID so backend never ambiguously regexes
                 const resolvedUserId = matchedEmployeeInUrl
                     ? (matchedEmployeeInUrl.userid?._id || matchedEmployeeInUrl._id || matchedEmployeeInUrl.empId || userid)
@@ -292,6 +296,7 @@ const AttenPerformance = () => {
                 setemployee(result?.employee || {});
                 setuser(result?.user || null);
                 setattandence(result?.attandence || []);
+                setPeriodRules(result?.periodRules || null);
             } catch (err) {
                 if (ignore) return;
                 console.error('Failed to fetch performance data:', err);
@@ -382,6 +387,7 @@ const AttenPerformance = () => {
         let shorttimemin = 0;
         let overtimemin = 0;
         let weeklyoffworkmin = 0;
+        const rateEntries = [];
 
         periodFilteredAttendance.forEach((entry) => {
             switch (entry.status) {
@@ -414,35 +420,58 @@ const AttenPerformance = () => {
                     weeklyoffworkmin += wMin;
                 }
             } else if (entry.status === 'present' || entry.status === 'half day') {
+                let dayOt = 0;
+                let dayShort = 0;
+
                 if (entry.dayType === 'holiday' && entry.workingMinutes > 0) {
                     overtime.push(entry.dateKey);
-                    overtimemin += entry.workingMinutes;
+                    dayOt = entry.workingMinutes;
+                    overtimemin += dayOt;
                 } else {
                     if ((entry.shortMinutes || 0) > 0) {
                         short.push(entry.dateKey);
-                        shorttimemin += entry.shortMinutes || 0;
+                        dayShort = entry.shortMinutes || 0;
+                        shorttimemin += dayShort;
                     }
                     if ((entry.overtimeMinutes || 0) > 0 && !entry.isWeeklyOffDay) {
                         overtime.push(entry.dateKey);
-                        overtimemin += entry.overtimeMinutes || 0;
+                        dayOt = entry.overtimeMinutes || 0;
+                        overtimemin += dayOt;
                     }
+                }
+
+                if (dayOt > 0 || dayShort > 0) {
+                    rateEntries.push({
+                        date: entry.date,
+                        fullDayMinutes: entry.fullDayMinutes,
+                        otMinutes: dayOt,
+                        shortMinutes: dayShort,
+                    });
                 }
             }
         });
 
         const salary = Number(employee?.salary || 0);
-        const overtimeAfterMinutes = Number(setting?.workingMinutes?.fullDay || 480);
+        const fallbackFullDayMinutes =
+            Number(periodRules?.fullDayMinutes) > 0
+                ? Number(periodRules.fullDayMinutes)
+                : Number(setting?.workingMinutes?.fullDay || 480);
         const daysInMonth =
             selectedMonth === 'all' || selectedYear === 'all'
                 ? 0
                 : dayjs(new Date(Number(selectedYear), Number(selectedMonth) - 1, 1)).daysInMonth();
 
-        const netMins = overtimemin - shorttimemin;
-        const preciseRate = (salary > 0 && daysInMonth > 0 && overtimeAfterMinutes > 0) ? (salary / daysInMonth / overtimeAfterMinutes) : 0;
-        const overtimesalary =
-            selectedMonth !== 'all' && salary > 0 && overtimeAfterMinutes > 0 && daysInMonth > 0
-                ? (netMins >= 0 ? Math.ceil(netMins * preciseRate) : -Math.ceil(Math.abs(netMins) * preciseRate)).toFixed(2)
+        const perDayRate = (salary > 0 && daysInMonth > 0) ? (salary / daysInMonth) : 0;
+        const valuation =
+            selectedMonth !== 'all' && salary > 0 && daysInMonth > 0 && fallbackFullDayMinutes > 0
+                ? calculateDayByDayOTShort({
+                      entries: rateEntries,
+                      perDayRate,
+                      fallbackFullDayMinutes,
+                  })
                 : null;
+
+        const overtimesalary = valuation ? valuation.netRounded.toFixed(2) : null;
 
         return {
             present,
@@ -460,21 +489,28 @@ const AttenPerformance = () => {
             earlyLeave,
             lateleave,
             overtimesalary,
-            overtimeBreakdown:
-                selectedMonth !== 'all' && salary > 0 && overtimeAfterMinutes > 0 && daysInMonth > 0
-                    ? {
-                          salary,
-                          daysInMonth,
-                          fullDayMinutes: overtimeAfterMinutes,
-                          overtimeMin: overtimemin,
-                          shortTimeMin: shorttimemin,
-                          netMins,
-                          perMinRate: preciseRate,
-                          perHourRate: preciseRate * 60,
-                      }
-                    : null,
+            overtimeBreakdown: valuation
+                ? {
+                      salary,
+                      daysInMonth,
+                      fullDayMinutes: valuation.fullDayMinutes,
+                      ruleSource: periodRules?.source || 'live',
+                      hasMixedShiftRules: Boolean(valuation.isMixedValuation || periodRules?.hasMixedShiftRules),
+                      isMixedValuation: valuation.isMixedValuation,
+                      shiftRuleBreakdown: periodRules?.shiftRuleBreakdown || [],
+                      buckets: valuation.buckets,
+                      overtimeMin: overtimemin,
+                      shortTimeMin: shorttimemin,
+                      overtimeAmount: valuation.totalOtAmount,
+                      shortTimeAmount: valuation.totalShortAmount,
+                      netAmount: valuation.netAmount,
+                      netMins: valuation.netMins,
+                      perMinRate: valuation.perMinRate,
+                      perHourRate: valuation.perHourRate,
+                  }
+                : null,
         };
-    }, [periodFilteredAttendance, setting, employee?.salary, selectedMonth, selectedYear]);
+    }, [periodFilteredAttendance, setting, periodRules, employee?.salary, selectedMonth, selectedYear]);
 
     const filteredData = useMemo(() => {
         const from = fromDate ? dayjs(fromDate).startOf('day') : null;

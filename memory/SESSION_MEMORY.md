@@ -1,5 +1,17 @@
 # SESSION_MEMORY.md — Session Memory & Discoveries
 
+## 2026-12-19 — Historical Monthly Shift Hours for OT & Short-Time Rate Calculation
+- **Context & Bug**:
+  - In **Attendance Performance** (`/dashboard/performance/EMP009?year=2026&month=10`) and **Payroll Creation/Edit** (`/dashboard/payroll/add?employeeId=...&month=...&year=...`), the per-minute / per-hour OT and short-time salary rate always divided by the **current live** `company.workingMinutes.fullDay` (450 min = 7.5h) instead of the selected month's historical shift duration (480 min = 8h in Aug–Oct 2026).
+  - Stored attendance records already lock their rule snapshot via `rulesSnapshotId` (`AttendanceRuleSnapshot`) / legacy `rulesSnapshot`, so `overtimeMinutes` and `shortMinutes` were already accurate per month (e.g., 100% of Aug–Oct 2026 records reference `fullDay: 480`; 100% of Nov–Dec 2026 records reference `fullDay: 450`).
+  - Only the **rate divisor** (`salary / daysInMonth / fullDayMinutes`) was reading live settings, causing EMP009 Oct 2026 (`₹8,500`, 31d, net `-331m`) to show `-₹202.00` (`₹36.56/hr`) instead of `-₹190.00` (`₹34.27/hr`).
+- **Fixes Applied**:
+  - `server/services/attendanceService.js`: Added `resolvePeriodFullDayRules(records, companyId, branchId)` which determines the period's effective `fullDayMinutes` from record rule snapshots (mode across working records, latest-date tie-break), detects `hasMixedShiftRules` with `shiftRuleBreakdown`, and falls back to live branch/company rules (then 480) only when no snapshot exists.
+  - `server/controllers/attandence.js` (`employeeAttandence`): Populated `rulesSnapshotId` (`rules.workingMinutes.fullDay`) and selected `rulesSnapshot.workingMinutes`, populated `branchId.companyId` (important because some employees like `EMP009` have `employee.companyId === undefined`), attached lightweight `fullDayMinutes` per record while stripping bulky snapshot objects, and returned `periodRules`.
+  - `client/src/utils/shiftRateHelper.js`: Added shared day-by-day (per-record) valuation helper (`calculateDayByDayOTShort`, `formatDayByDayExtraInfo`, `formatShiftHours`). Each attendance record's OT and short-time minutes are valued using its own locked `fullDayMinutes` snapshot (fallback to `periodRules.fullDayMinutes` → branch override → company → `480`), preventing retroactive drift on mid-month shift rule changes. Includes floating-point epsilon protection (`1e-9`) before `Math.ceil`.
+  - `client/src/pages/admin/attandence/AttenPerformance.jsx` & `client/src/components/performanceCard.jsx`: Switched Net OT calculation to `calculateDayByDayOTShort`; for single-rule months the popover shows the standard single rate, and for mixed-shift months it shows per-shift minute/rate buckets and `OT ₹ / Short ₹` totals.
+  - `client/src/pages/common/payroll/payrollCreating.jsx`: Switched Overtime and Short-time summary cards, adjustment checkboxes, and generated Bonus/Deduction lines (`amount` and `extraInfo`) to `calculateDayByDayOTShort` and `formatDayByDayExtraInfo`. Carried-forward Weekly Off Work continues to use the month's effective `perminuteRate` since ledger minutes are pooled without a single date.
+
 ## 2026-11-23 — Voucher Details Watermark Size Adjustment
 - **File**: `client/src/pages/vouchers/VoucherDetails.jsx`
 - **Behavior**:

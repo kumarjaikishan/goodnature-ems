@@ -1,1 +1,0 @@
-import"./rolldown-runtime-hePW80VL.js";import{t as e,tr as t}from"./vendor-react-BLDGXKiT.js";import{t as n}from"./ledgerpagelist-CF5geTeZ.js";t();var r=e(),i=()=>(0,r.jsx)(n,{category:`branch_partner`,defaultView:`table`});export{i as default};

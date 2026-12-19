@@ -1,19 +1,11 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useParams, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiClient } from "../../../utils/apiClient";
 import {
   Plus,
   Trash2,
   ArrowLeft,
-  Calendar,
-  User,
-  Building2,
-  Briefcase,
-  Banknote,
-  Clock,
-  CheckCircle,
   AlertCircle,
-  Check,
   TrendingUp,
   TrendingDown,
   Wallet,
@@ -31,6 +23,11 @@ import numberToWords from "../../../utils/numToWord";
 import { cloudinaryUrl } from "../../../utils/imageurlsetter";
 import { FirstFetch } from "../../../../store/userSlice";
 import WeeklyOffLedgerModal from "../../admin/employee/WeeklyOffLedgerModal";
+import {
+  calculateDayByDayOTShort,
+  formatDayByDayExtraInfo,
+  formatShiftHours,
+} from "../../../utils/shiftRateHelper";
 
 // Custom UI Components
 import Button from "../../../components/ui/Button";
@@ -427,6 +424,27 @@ export default function PayrollCreatePage() {
     }
   }, [employee]);
 
+  const [targetAttendance, setTargetAttendance] = useState([]);
+  const [targetPeriodRules, setTargetPeriodRules] = useState(null);
+  const [loadingAtt, setLoadingAtt] = useState(false);
+
+  const effectiveFullDayMinutes = useMemo(() => {
+    if (Number(targetPeriodRules?.fullDayMinutes) > 0) {
+      return Number(targetPeriodRules.fullDayMinutes);
+    }
+    const branchObj =
+      selectedEmployeedetail?.branchId && typeof selectedEmployeedetail.branchId === "object"
+        ? selectedEmployeedetail.branchId
+        : null;
+    if (
+      branchObj?.defaultsetting === false &&
+      Number(branchObj?.setting?.workingMinutes?.fullDay) > 0
+    ) {
+      return Number(branchObj.setting.workingMinutes.fullDay);
+    }
+    return Number(company?.workingMinutes?.fullDay) || 480;
+  }, [targetPeriodRules, selectedEmployeedetail, company]);
+
   useEffect(() => {
     if (!selectedEmployeedetail) {
       setminuteRate(0);
@@ -438,7 +456,7 @@ export default function PayrollCreatePage() {
     const holidaysCount = Number(basic?.holidaysCount) || 0;
     const weeklyOff = Number(basic?.weeklyOff) || 0;
     const salary = Number(selectedEmployeedetail?.salary) || 0;
-    const fullDayMinutes = Number(company?.workingMinutes?.fullDay) || 480;
+    const fullDayMinutes = effectiveFullDayMinutes;
 
     let divisor =
       form.calculationBasis === "monthDays"
@@ -450,7 +468,7 @@ export default function PayrollCreatePage() {
 
     setPerDayRate(Number.isFinite(perDay) ? Number(perDay.toFixed(5)) : 0);
     setminuteRate(Number.isFinite(perMinute) ? Number(perMinute.toFixed(5)) : 0);
-  }, [form.calculationBasis, basic, selectedEmployeedetail, company]);
+  }, [form.calculationBasis, basic, selectedEmployeedetail, effectiveFullDayMinutes]);
 
   useEffect(() => {
     if (!holidays) return;
@@ -467,9 +485,6 @@ export default function PayrollCreatePage() {
     setholidaydate(dateObjects);
   }, [holidays]);
 
-  const [targetAttendance, setTargetAttendance] = useState([]);
-  const [loadingAtt, setLoadingAtt] = useState(false);
-
   const targetUserId = selectedEmployeedetail?.userid?._id || selectedEmployeedetail?.userid || stateEmployee?.userid?._id || stateEmployee?.userid;
 
   // Attendance fetch
@@ -478,14 +493,17 @@ export default function PayrollCreatePage() {
     const fetchTargetAttendance = async () => {
       try {
         setLoadingAtt(true);
+        setTargetPeriodRules(null);
         // Standard 1-based month (1 for Jan, 9 for Sept)
         const res = await apiClient({
           url: "employeeAttandence",
           params: { userid: targetUserId, month: Number(month), year }
         });
         setTargetAttendance(res.attandence || []);
+        setTargetPeriodRules(res.periodRules || null);
       } catch (err) {
         console.error("Error fetching targeted attendance:", err);
+        setTargetPeriodRules(null);
         const local = (attandence || []).filter(
           (a) =>
             (a.userId?._id === targetUserId || a.userId === targetUserId || a.employeeId?._id === selectedEmployee || a.employeeId === selectedEmployee) &&
@@ -592,6 +610,65 @@ export default function PayrollCreatePage() {
     });
   }, [selectedEmployee, targetAttendance, month, year, employees, company, holidays]);
 
+  const dayByDayValuation = useMemo(() => {
+    if (!selectedEmployee || !targetAttendance?.length || !month || !year) {
+      return calculateDayByDayOTShort({
+        entries: [],
+        perDayRate,
+        fallbackFullDayMinutes: effectiveFullDayMinutes,
+      });
+    }
+
+    const rateEntries = [];
+    for (const atten of targetAttendance) {
+      const d = dayjs(atten.date);
+      if (d.month() + 1 !== Number(month) || d.year() !== Number(year)) continue;
+
+      const { workingMinutes, overtimeMinutes, shortMinutes, weeklyOffMinutes, dayType } = atten;
+      if (dayType === "weekoff" || (weeklyOffMinutes && weeklyOffMinutes > 0)) continue;
+      if (atten.status !== "present" && atten.status !== "half day") continue;
+
+      let otMin = 0;
+      let shortMin = 0;
+      if (dayType === "holiday") {
+        if (workingMinutes > 0) otMin = workingMinutes;
+      } else {
+        if ((shortMinutes || 0) > 0) shortMin = shortMinutes;
+        if ((overtimeMinutes || 0) > 0) otMin = overtimeMinutes;
+      }
+
+      if (otMin > 0 || shortMin > 0) {
+        rateEntries.push({
+          date: atten.date,
+          fullDayMinutes: atten.fullDayMinutes,
+          otMinutes: otMin,
+          shortMinutes: shortMin,
+        });
+      }
+    }
+
+    return calculateDayByDayOTShort({
+      entries: rateEntries,
+      perDayRate,
+      fallbackFullDayMinutes: effectiveFullDayMinutes,
+    });
+  }, [selectedEmployee, targetAttendance, month, year, perDayRate, effectiveFullDayMinutes]);
+
+  const overtimeAmount = dayByDayValuation.totalOtAmount;
+  const shortTimeAmount = dayByDayValuation.totalShortAmount;
+  const overtimeExtraInfo = useMemo(
+    () =>
+      formatDayByDayExtraInfo(dayByDayValuation.buckets, "ot") ||
+      `${basic.overtime} Min @ ₹${Number(perminuteRate).toFixed(2)}/min (${formatShiftHours(effectiveFullDayMinutes)}/day)`,
+    [dayByDayValuation.buckets, basic.overtime, perminuteRate, effectiveFullDayMinutes]
+  );
+  const shortTimeExtraInfo = useMemo(
+    () =>
+      formatDayByDayExtraInfo(dayByDayValuation.buckets, "short") ||
+      `${basic.shortmin} Min @ ₹${Number(perminuteRate).toFixed(2)}/min (${formatShiftHours(effectiveFullDayMinutes)}/day)`,
+    [dayByDayValuation.buckets, basic.shortmin, perminuteRate, effectiveFullDayMinutes]
+  );
+
   const effectiveLeaveDays = useMemo(() => {
     if (form.adjustPaidLeave) {
       return Math.max(form.leaveDays - employeeleavebal, 0);
@@ -690,8 +767,8 @@ export default function PayrollCreatePage() {
       if (options.addOvertime && basic.overtime > 0) {
         updatedBonuses.push({
           name: "Overtime",
-          amount: (basic.overtime * perminuteRate).toFixed(2),
-          extraInfo: `${basic.overtime} Min @ ₹${Number(perminuteRate).toFixed(2)}/min`,
+          amount: overtimeAmount.toFixed(2),
+          extraInfo: overtimeExtraInfo,
           inputDisabled: true
         });
       }
@@ -713,8 +790,8 @@ export default function PayrollCreatePage() {
       if (options.deductShortTime && basic.shortmin > 0) {
         updatedDeductions.push({
           name: "Short Time",
-          amount: (basic.shortmin * perminuteRate).toFixed(2),
-          extraInfo: `${basic.shortmin} Min @ ₹${Number(perminuteRate).toFixed(2)}/min`,
+          amount: shortTimeAmount.toFixed(2),
+          extraInfo: shortTimeExtraInfo,
           inputDisabled: true
         });
       }
@@ -769,7 +846,7 @@ export default function PayrollCreatePage() {
 
       return { ...prev, bonuses: updatedBonuses, deductions: updatedDeductions };
     });
-  }, [options, perDayRate, perminuteRate, basic.overtime, basic.shortmin, previousAdvance, employeeleavebal, form.absentDays, form.leaveDays, company, selectedEmployeedetail, totalAvailableWeeklyOffMin]);
+  }, [options, perDayRate, perminuteRate, overtimeAmount, overtimeExtraInfo, shortTimeAmount, shortTimeExtraInfo, basic.overtime, basic.shortmin, previousAdvance, employeeleavebal, form.absentDays, form.leaveDays, company, selectedEmployeedetail, totalAvailableWeeklyOffMin]);
 
   const addArrayItem = (field, item) =>
     setForm((prev) => ({ ...prev, [field]: [...prev[field], item] }));
@@ -921,17 +998,33 @@ export default function PayrollCreatePage() {
             <div className="p-3 bg-indigo-50 rounded-xl border border-indigo-100">
               <span className="text-xs text-slate-600 uppercase font-semibold block">Per Minute Rate</span>
               <span className="text-lg font-bold text-indigo-700 block">{formatRupee(perminuteRate)}</span>
-              <span className="text-[10px] text-indigo-500 italic block">For OT/Short-time</span>
+              <span className="text-[10px] text-indigo-500 italic block">
+                {dayByDayValuation.isMixedValuation
+                  ? "Day-by-day by shift snapshot"
+                  : `For OT/Short-time (${formatShiftHours(effectiveFullDayMinutes)}/day)`}
+              </span>
+              {(dayByDayValuation.isMixedValuation || targetPeriodRules?.hasMixedShiftRules) && (
+                <span className="text-[9px] text-amber-700 block mt-0.5 leading-snug">
+                  Mixed:{' '}
+                  {(dayByDayValuation.isMixedValuation ? dayByDayValuation.buckets : targetPeriodRules?.shiftRuleBreakdown || [])
+                    .map((s) =>
+                      dayByDayValuation.isMixedValuation
+                        ? `${formatShiftHours(s.fullDayMinutes)} ₹${Number(s.perMinRate).toFixed(2)}/m`
+                        : `${formatShiftHours(s.fullDayMinutes)} (${s.days}d)`
+                    )
+                    .join(", ")}
+                </span>
+              )}
             </div>
             <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100">
               <span className="text-xs text-slate-600 uppercase font-semibold block">Overtime</span>
               <span className="text-lg font-bold text-emerald-700 block">{basic.overtime || 0} min</span>
-              <span className="text-[10px] text-emerald-600 font-medium block">Est: +{formatRupee(basic.overtime * perminuteRate)}</span>
+              <span className="text-[10px] text-emerald-600 font-medium block">Est: +{formatRupee(overtimeAmount)}</span>
             </div>
             <div className="p-3 bg-rose-50 rounded-xl border border-rose-100">
               <span className="text-xs text-slate-600 uppercase font-semibold block">Short-time</span>
               <span className="text-lg font-bold text-rose-700 block">{basic.shortmin || 0} min</span>
-              <span className="text-[10px] text-rose-600 font-medium block">Est: -{formatRupee(basic.shortmin * perminuteRate)}</span>
+              <span className="text-[10px] text-rose-600 font-medium block">Est: -{formatRupee(shortTimeAmount)}</span>
             </div>
             <div className="p-3 bg-purple-50 rounded-xl border border-purple-100 col-span-2 md:col-span-1">
               <span className="text-xs text-slate-600 uppercase font-semibold block">Weekly Off Work</span>
@@ -985,11 +1078,11 @@ export default function PayrollCreatePage() {
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-slate-800">Add Overtime</span>
                         <span className="text-xs font-black text-emerald-700">
-                          +{formatRupee(basic.overtime * perminuteRate)}
+                          +{formatRupee(overtimeAmount)}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        {basic.overtime} min @ {formatRupee(perminuteRate)}/min
+                        {overtimeExtraInfo}
                       </p>
                     </div>
                   </label>
@@ -1106,11 +1199,11 @@ export default function PayrollCreatePage() {
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-slate-800">Deduct Short Time</span>
                         <span className="text-xs font-black text-rose-700">
-                          -{formatRupee(basic.shortmin * perminuteRate)}
+                          -{formatRupee(shortTimeAmount)}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        {basic.shortmin} min @ {formatRupee(perminuteRate)}/min
+                        {shortTimeExtraInfo}
                       </p>
                     </div>
                   </label>
