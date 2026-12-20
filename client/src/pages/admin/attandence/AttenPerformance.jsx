@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useReactToPrint } from 'react-to-print';
 import { apiClient } from '../../../utils/apiClient';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
@@ -10,12 +11,15 @@ import PageLoader from '@/components/common/PageLoader';
 import DateInput from '@/components/ui/DateInput';
 import Select from '@/components/ui/Select';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import Modal from '@/components/ui/Modal';
 import { useSelector } from 'react-redux';
-import { RotateCcw, Clock, Info, MessageSquareWarning, User } from 'lucide-react';
+import { RotateCcw, Clock, Info, MessageSquareWarning, User, Printer, FileText, FileSpreadsheet } from 'lucide-react';
 import EmployeeProfileCard from '../../../components/performanceCard';
+import PerformancePrintSheet from './PerformancePrintSheet';
 import { useCustomStyles } from './attandencehelper';
 import { swal } from '../../../utils/confirmDialog';
 import { calculateDayByDayOTShort } from '../../../utils/shiftRateHelper';
+import { cloudinaryUrl } from '../../../utils/imageurlsetter';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -43,6 +47,7 @@ const initialHell = {
 const AttenPerformance = () => {
     const { userid } = useParams();
     const navigate = useNavigate();
+    const printRef = useRef(null);
     const [searchParams, setSearchParams] = useSearchParams();
     const customStyles = useCustomStyles();
     const { company, employee: reduxEmployees, profile, branch: reduxBranches } = useSelector((state) => state.user);
@@ -66,6 +71,9 @@ const AttenPerformance = () => {
     const [timeFilter, setTimeFilter] = useState('all');
     const [fromDate, setFromDate] = useState('');
     const [toDate, setToDate] = useState('');
+    const [showPrintModal, setShowPrintModal] = useState(false);
+    const [includeDailyLog, setIncludeDailyLog] = useState(true);
+    const [pendingPrint, setPendingPrint] = useState(false);
 
     const currentYear = dayjs().year();
     const yearOptions = useMemo(
@@ -181,6 +189,7 @@ const AttenPerformance = () => {
                 rawUserId: String(emp?.userid?._id || emp?.userid || ''),
                 rawEmpDocId: String(emp?._id || ''),
                 nameSlug: toSlug(empName),
+                profileimage: emp?.profileimage || '',
                 subtitle: sub ? `(${sub})` : '',
             };
         });
@@ -465,10 +474,10 @@ const AttenPerformance = () => {
         const valuation =
             selectedMonth !== 'all' && salary > 0 && daysInMonth > 0 && fallbackFullDayMinutes > 0
                 ? calculateDayByDayOTShort({
-                      entries: rateEntries,
-                      perDayRate,
-                      fallbackFullDayMinutes,
-                  })
+                    entries: rateEntries,
+                    perDayRate,
+                    fallbackFullDayMinutes,
+                })
                 : null;
 
         const overtimesalary = valuation ? valuation.netRounded.toFixed(2) : null;
@@ -491,23 +500,23 @@ const AttenPerformance = () => {
             overtimesalary,
             overtimeBreakdown: valuation
                 ? {
-                      salary,
-                      daysInMonth,
-                      fullDayMinutes: valuation.fullDayMinutes,
-                      ruleSource: periodRules?.source || 'live',
-                      hasMixedShiftRules: Boolean(valuation.isMixedValuation || periodRules?.hasMixedShiftRules),
-                      isMixedValuation: valuation.isMixedValuation,
-                      shiftRuleBreakdown: periodRules?.shiftRuleBreakdown || [],
-                      buckets: valuation.buckets,
-                      overtimeMin: overtimemin,
-                      shortTimeMin: shorttimemin,
-                      overtimeAmount: valuation.totalOtAmount,
-                      shortTimeAmount: valuation.totalShortAmount,
-                      netAmount: valuation.netAmount,
-                      netMins: valuation.netMins,
-                      perMinRate: valuation.perMinRate,
-                      perHourRate: valuation.perHourRate,
-                  }
+                    salary,
+                    daysInMonth,
+                    fullDayMinutes: valuation.fullDayMinutes,
+                    ruleSource: periodRules?.source || 'live',
+                    hasMixedShiftRules: Boolean(valuation.isMixedValuation || periodRules?.hasMixedShiftRules),
+                    isMixedValuation: valuation.isMixedValuation,
+                    shiftRuleBreakdown: periodRules?.shiftRuleBreakdown || [],
+                    buckets: valuation.buckets,
+                    overtimeMin: overtimemin,
+                    shortTimeMin: shorttimemin,
+                    overtimeAmount: valuation.totalOtAmount,
+                    shortTimeAmount: valuation.totalShortAmount,
+                    netAmount: valuation.netAmount,
+                    netMins: valuation.netMins,
+                    perMinRate: valuation.perMinRate,
+                    perHourRate: valuation.perHourRate,
+                }
                 : null,
         };
     }, [periodFilteredAttendance, setting, periodRules, employee?.salary, selectedMonth, selectedYear]);
@@ -569,24 +578,76 @@ const AttenPerformance = () => {
         setToDate('');
     };
 
+    const periodLabel = useMemo(() => {
+        if (selectedMonth === 'all') {
+            return selectedYear === 'all' ? 'All Periods' : `All Months ${selectedYear}`;
+        }
+        const monthName = dayjs().month(Number(selectedMonth) - 1).format('MMMM');
+        return selectedYear === 'all' ? monthName : `${monthName} ${selectedYear}`;
+    }, [selectedMonth, selectedYear]);
+
+    const resolvedDepartmentName = useMemo(() => {
+        return (
+            matchedEmployeeInUrl?.department?.department ||
+            (typeof employee?.department === 'object' ? employee?.department?.department : '') ||
+            'N/A'
+        );
+    }, [matchedEmployeeInUrl, employee?.department]);
+
+    const safeFileSegment = (val = '') =>
+        String(val).trim().replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '');
+
+    const handlePrint = useReactToPrint({
+        contentRef: printRef,
+        documentTitle: `Performance_${safeFileSegment(employee?.empId || userid)}_${safeFileSegment(user?.name || employee?.name || 'Employee')}_${safeFileSegment(periodLabel)}_${includeDailyLog ? 'Full' : 'Summary'}`,
+    });
+
+    const triggerPrintChoice = (withDailyLog) => {
+        setIncludeDailyLog(withDailyLog);
+        setShowPrintModal(false);
+        setPendingPrint(true);
+    };
+
+    useEffect(() => {
+        if (!pendingPrint) return;
+        setPendingPrint(false);
+        handlePrint();
+    }, [pendingPrint, includeDailyLog, handlePrint]);
+
     return (
         <div className="p-3 md:p-5 space-y-4">
 
             {/* Top Toolbar / Header & Controls */}
-            <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-slate-200 shadow-sm bg-white">
-                <div className="flex flex-col">
-                    <h1 className="text-base font-extrabold text-slate-800 tracking-tight flex items-center gap-2">
-                        <span>Attendance Performance Overview</span>
-                    </h1>
-                    <p className="text-xs text-slate-500 font-medium">
-                        Detailed attendance analytics, punch logs, overtime & deduction breakdown
-                    </p>
+            <div className="p-4 rounded-2xl border border-slate-200 shadow-sm bg-white space-y-3">
+                {/* Row 1: Title & Primary Action */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <h1 className="text-base font-extrabold text-slate-800 tracking-tight">
+                            Attendance Performance Overview
+                        </h1>
+                        <p className="text-xs text-slate-500 font-medium">
+                            Detailed attendance analytics, punch logs, overtime &amp; deduction breakdown
+                        </p>
+                    </div>
+
+                    {userid && (
+                        <button
+                            type="button"
+                            onClick={() => setShowPrintModal(true)}
+                            disabled={loading || !employee?._id}
+                            title="Print report"
+                            className="h-9 px-4 rounded-lg border border-teal-700/30 bg-teal-700 text-white hover:bg-teal-800 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0 self-start sm:self-auto"
+                        >
+                            <Printer size={14} />
+                            <span>Print</span>
+                        </button>
+                    )}
                 </div>
 
-                {/* Filter / Picker Controls */}
-                <div className="flex items-center flex-wrap gap-2.5">
+                {/* Row 2: Filter / Picker Controls */}
+                <div className="flex flex-wrap items-center gap-2.5 pt-3 border-t border-slate-100">
                     {/* Branch Filter Dropdown */}
-                    <div className="w-44 sm:w-48">
+                    <div className="w-full sm:w-48">
                         <Select
                             size="md"
                             value={selectedBranch}
@@ -599,7 +660,7 @@ const AttenPerformance = () => {
                     </div>
 
                     {/* Employee Selector */}
-                    <div className="w-60 sm:w-64 min-w-[200px]">
+                    <div className="w-full sm:flex-1 sm:min-w-[220px] sm:max-w-sm">
                         <SearchableSelect
                             size="md"
                             placeholder="Choose Employee..."
@@ -608,10 +669,41 @@ const AttenPerformance = () => {
                             options={employeeOptions}
                             allowClear={true}
                             onChange={(val) => handleEmployeeChange(val)}
+                            renderOption={(opt, isSelected) => (
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                    {opt.profileimage ? (
+                                        <img
+                                            src={cloudinaryUrl(opt.profileimage, { format: 'webp', width: 64, height: 64 })}
+                                            alt={opt.label}
+                                            className={`w-7 h-7 rounded-full object-cover shrink-0 border ${
+                                                isSelected ? 'border-white/40' : 'border-slate-200'
+                                            }`}
+                                        />
+                                    ) : (
+                                        <div
+                                            className={`w-7 h-7 rounded-full shrink-0 flex items-center justify-center text-[11px] font-bold border ${
+                                                isSelected
+                                                    ? 'bg-white/20 text-white border-white/30'
+                                                    : 'bg-teal-50 text-teal-700 border-teal-200/80'
+                                            }`}
+                                        >
+                                            {(opt.label || 'E').charAt(0).toUpperCase()}
+                                        </div>
+                                    )}
+                                    <div className="flex flex-col min-w-0">
+                                        <span className="truncate font-medium leading-tight">{opt.label}</span>
+                                        {opt.subtitle && (
+                                            <span className={`text-[10px] truncate leading-tight ${isSelected ? 'text-teal-100' : 'text-slate-400'}`}>
+                                                {opt.subtitle}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
                         />
                     </div>
 
-                    <div className="w-24 sm:w-28">
+                    <div className="w-[calc(50%-5px)] sm:w-28">
                         <Select
                             size="md"
                             value={selectedYear}
@@ -620,7 +712,7 @@ const AttenPerformance = () => {
                         />
                     </div>
 
-                    <div className="w-32 sm:w-36">
+                    <div className="w-[calc(50%-5px)] sm:w-36">
                         <Select
                             size="md"
                             value={selectedMonth}
@@ -771,6 +863,69 @@ const AttenPerformance = () => {
                                     <span>No records found matching your criteria.</span>
                                 </div>
                             }
+                        />
+                    </div>
+
+                    {/* Print Mode Choice Modal */}
+                    <Modal
+                        open={showPrintModal}
+                        onClose={() => setShowPrintModal(false)}
+                        title="Print Report"
+                        subtitle={`${user?.name || employee?.name || 'Employee'} • ${periodLabel}`}
+                        icon={<Printer size={18} />}
+                        maxWidth="max-w-md"
+                    >
+                        <div className="space-y-2.5">
+                            <p className="text-xs text-slate-600 mb-3">
+                                Choose what you want to include in the printable report:
+                            </p>
+
+                            <button
+                                type="button"
+                                onClick={() => triggerPrintChoice(false)}
+                                className="w-full text-left p-3.5 rounded-lg border border-slate-200 hover:border-teal-600 hover:bg-teal-50/40 active:scale-[0.99] transition-all flex items-start gap-3 cursor-pointer"
+                            >
+                                <div className="p-2 rounded-md bg-teal-50 text-teal-700 border border-teal-200/80 shrink-0">
+                                    <FileText size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-slate-900">Stats Summary Only</p>
+                                    <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                                        Employee details, attendance summary, OT / short-time / weekly off breakdown, rate basis &amp; signatures.
+                                    </p>
+                                </div>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => triggerPrintChoice(true)}
+                                className="w-full text-left p-3.5 rounded-lg border border-slate-200 hover:border-teal-600 hover:bg-teal-50/40 active:scale-[0.99] transition-all flex items-start gap-3 cursor-pointer"
+                            >
+                                <div className="p-2 rounded-md bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+                                    <FileSpreadsheet size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-slate-900">Whole Report (Stats + Daily Log)</p>
+                                    <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                                        Everything in the summary plus the complete daily attendance table ({filteredData.length} records).
+                                    </p>
+                                </div>
+                            </button>
+                        </div>
+                    </Modal>
+
+                    {/* Hidden A4 Printable Report (Print / Save as PDF) */}
+                    <div className="hidden">
+                        <PerformancePrintSheet
+                            ref={printRef}
+                            company={company}
+                            employee={employee}
+                            user={user}
+                            departmentName={resolvedDepartmentName}
+                            periodLabel={periodLabel}
+                            hell={hell}
+                            rows={filteredData}
+                            includeDailyLog={includeDailyLog}
                         />
                     </div>
                 </>

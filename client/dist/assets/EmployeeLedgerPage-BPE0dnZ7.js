@@ -1,0 +1,1 @@
+import"./rolldown-runtime-hePW80VL.js";import{t as e,tr as t}from"./vendor-react-BLDGXKiT.js";import{t as n}from"./ledgerpagelist-eUB5RWLp.js";t();var r=e(),i=()=>(0,r.jsx)(n,{category:`employee`,defaultView:`table`});export{i as default};

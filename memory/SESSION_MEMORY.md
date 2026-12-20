@@ -1,5 +1,10 @@
 # SESSION_MEMORY.md — Session Memory & Discoveries
 
+## 2026-12-20 — Printable / PDF Attendance Performance Report
+- **Files Modified / Added**:
+  - `client/src/pages/admin/attandence/PerformancePrintSheet.jsx`: New A4 `forwardRef` printable report following `payrollprint.jsx` letterhead & Good Nature Deep Teal styling. Includes company branding & subtle watermark, employee info (Name, Emp ID, Designation, Department, Branch), report period & active filters, 8-column attendance summary grid, Overtime / Short Time / Net Balance / Weekly Off Work table with rate basis (including mixed-shift day-by-day buckets when applicable), chronological daily attendance log (repeating `thead` across pages, `break-inside: avoid` rows), and signature footer.
+  - `client/src/pages/admin/attandence/AttenPerformance.jsx`: Added **Print / PDF** button in the top toolbar using `react-to-print` (`useReactToPrint`, repo standard — avoids `html2canvas` Tailwind v4 `oklch` issues) with dynamic PDF filename `Performance_<empId>_<name>_<period>`.
+
 ## 2026-12-19 — Historical Monthly Shift Hours for OT & Short-Time Rate Calculation
 - **Context & Bug**:
   - In **Attendance Performance** (`/dashboard/performance/EMP009?year=2026&month=10`) and **Payroll Creation/Edit** (`/dashboard/payroll/add?employeeId=...&month=...&year=...`), the per-minute / per-hour OT and short-time salary rate always divided by the **current live** `company.workingMinutes.fullDay` (450 min = 7.5h) instead of the selected month's historical shift duration (480 min = 8h in Aug–Oct 2026).
