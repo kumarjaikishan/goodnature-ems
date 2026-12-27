@@ -1,5 +1,11 @@
 # SESSION_MEMORY.md — Session Memory & Discoveries
 
+## 2026-12-21 — Centralized Print Layout Hardening (Hide Sidebar/Navbar/Toasts & Fix Multi-Page Clipping)
+- **Files Modified**:
+  - `client/src/index.css`: Hardened `@media print` to hide `.no-print`, `.navbar`, and `[data-sonner-toaster]`, reset `html, body, #root` to `height: auto !important; overflow: visible !important; width: 100% !important; background: #ffffff !important;`, and updated `.material` from `height: 100vh !important` to `height: auto !important; min-height: 0 !important;` to prevent multi-page print clipping.
+  - `client/src/utils/protectedRoute.jsx`: Added `print:hidden` alongside `no-print` on the mobile backdrop and sidebar wrapper, and `print:block print:w-full` on the main content wrapper.
+  - `client/src/components/Navbar.jsx`: Added `print:hidden` alongside `no-print`.
+
 ## 2026-12-20 — Printable / PDF Attendance Performance Report
 - **Files Modified / Added**:
   - `client/src/pages/admin/attandence/PerformancePrintSheet.jsx`: New A4 `forwardRef` printable report following `payrollprint.jsx` letterhead & Good Nature Deep Teal styling. Includes company branding & subtle watermark, employee info (Name, Emp ID, Designation, Department, Branch), report period & active filters, 8-column attendance summary grid, Overtime / Short Time / Net Balance / Weekly Off Work table with rate basis (including mixed-shift day-by-day buckets when applicable), chronological daily attendance log (repeating `thead` across pages, `break-inside: avoid` rows), and signature footer.

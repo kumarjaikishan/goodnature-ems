@@ -89,7 +89,7 @@ const ProtectedRoutes = ({ allowedRoles = [] }) => {
       {/* Mobile Backdrop */}
       {isMobile && sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[1px] no-print"
+          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[1px] no-print print:hidden"
           onClick={() => dispatch(setSidebar(false))}
           aria-hidden="true"
         />
@@ -98,16 +98,16 @@ const ProtectedRoutes = ({ allowedRoles = [] }) => {
       <div
         className={
           isMobile
-            ? `fixed inset-y-0 left-0 z-50 w-[230px] no-print bg-white shadow-2xl transition-transform duration-300 ease-out overflow-hidden ${
+            ? `fixed inset-y-0 left-0 z-50 w-[230px] no-print print:hidden bg-white shadow-2xl transition-transform duration-300 ease-out overflow-hidden ${
                 sidebarOpen ? "translate-x-0" : "-translate-x-full pointer-events-none"
               }`
-            : `${desktopSidebarWidth} no-print bg-white shadow-xl transition-all duration-300 overflow-hidden`
+            : `${desktopSidebarWidth} no-print print:hidden bg-white shadow-xl transition-all duration-300 overflow-hidden`
         }
       >
         <Sidebar />
       </div>
 
-      <div className="flex-1 min-w-0 bg-slate-50 overflow-auto overflow-x-hidden print:overflow-visible print:h-auto print:bg-white print:p-0">
+      <div className="flex-1 min-w-0 bg-slate-50 overflow-auto overflow-x-hidden print:block print:w-full print:overflow-visible print:h-auto print:bg-white print:p-0">
         <Navbar />
         <div className="p-0 print:p-0">
           <Suspense fallback={<ContentLoader />}>
